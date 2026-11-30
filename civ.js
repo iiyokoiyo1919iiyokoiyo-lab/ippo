@@ -5,11 +5,14 @@
 //   ・世界は public/games/civ/civ-world.js (サーバーとブラウザで共通): 原始時代の大陸の一部 (平原・森・川・岩場)
 //   ・キャラは 6 歳から (表 civ_chars。1 人に生きているキャラは 1 人だけ)。年齢はゲームの時刻から計算
 //   ・時間は現実の 1 日 = ゲームの 1 週間。昼と夜・季節はブラウザが同じ式で計算する (サーバーの時刻を合わせて使う)
+//   ・M3: 採る (木・岩・茂み・火打ち石・草・落ちた枝)・持ち物 (重さの上限は年齢で)・作る・建てる (たき火・小屋・柵)・食べる (満腹度と体力)。
+//     数値は public/games/civ/civ-data.js。すべてサーバーが確かめてトランザクションで保存する (同じ物を二重に増やさない)
 //   ・WebSocket /cv: 動きはブラウザが送り、サーバーが速さ・高さを確かめる (ワープはもどす)。位置は 15 秒ごとと切れたときに保存
 // =====================================================================
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const W = require('./public/games/civ/civ-world.js');
+const D = require('./public/games/civ/civ-data.js');
 
 const MAX = 40, TICK_MS = 100, SAVE_MS = 15000;
 const MIGRATION = `
@@ -33,6 +36,29 @@ CREATE TABLE IF NOT EXISTS civ_chars (
 CREATE UNIQUE INDEX IF NOT EXISTS civ_chars_alive ON civ_chars(user_id) WHERE alive = 1;
 CREATE INDEX IF NOT EXISTS civ_chars_user ON civ_chars(user_id, id);
 `;
+const MIGRATION_M3 = `
+ALTER TABLE civ_chars ADD COLUMN satiety REAL NOT NULL DEFAULT 80;
+ALTER TABLE civ_chars ADD COLUMN vitals_at INTEGER;
+CREATE TABLE IF NOT EXISTS civ_items (
+  char_id INTEGER NOT NULL REFERENCES civ_chars(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (char_id, item)
+);
+CREATE TABLE IF NOT EXISTS civ_nodes (id TEXT PRIMARY KEY, taken INTEGER NOT NULL DEFAULT 0, since INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS civ_builds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  x REAL NOT NULL, z REAL NOT NULL, rot REAL NOT NULL,
+  char_id INTEGER REFERENCES civ_chars(id) ON DELETE SET NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  removed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS civ_builds_alive ON civ_builds(removed_at);
+CREATE TABLE IF NOT EXISTS civ_log (id INTEGER PRIMARY KEY AUTOINCREMENT, char_id INTEGER, kind TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS civ_log_char ON civ_log(char_id, id);
+`;
 // 見た目の選択肢 (数はブラウザの絵と合わせる)
 const LOOK = { skin: 6, hair: 5, hairColor: 6, cloth: 4 };
 const START_AGE = 6;
@@ -40,7 +66,14 @@ const START_AGE = 6;
 module.exports = function install(app, ctx) {
   const { db, requireAuth, rateLimit } = ctx;
   db.migrate('2026-11-30-civ', MIGRATION);
+  db.migrate('2026-12-01-civ-m3', MIGRATION_M3);
   const world = W.build();
+  const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+  // 建てたもの: 起動時に読みこんで当たり判定に足す
+  const builds = new Map();
+  for (const b of db.prepare('SELECT * FROM civ_builds WHERE removed_at IS NULL').all()) { builds.set(b.id, b); W.addSolid(world, b); }
+  // 採れる場所の状態 (へった分): 起動時に読みこむ
+  const nodeState = new Map(db.prepare('SELECT * FROM civ_nodes').all().map((r) => [r.id, { taken: r.taken, since: r.since }]));
   const isTester = (u) => !!u && String(u.username).toLowerCase() === 'rcn413'; // RCN413 だけ
   const isAdmin = (u) => !!(ctx.isAdmin && ctx.isAdmin(u));
   app.get('/api/civ-access', (req, res) => res.json({ ok: isTester(req.user) }));
@@ -52,7 +85,32 @@ module.exports = function install(app, ctx) {
   const qIns = db.prepare('INSERT INTO civ_chars (user_id, name, sex, look, born_game, x, y, z, yaw, generation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const qPos = db.prepare('UPDATE civ_chars SET x = ?, y = ?, z = ?, yaw = ?, updated_at = ? WHERE id = ? AND alive = 1');
   const parseLook = (s) => { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
-  const charOut = (c, now = Date.now()) => c && { id: c.id, name: c.name, sex: c.sex, look: parseLook(c.look), age: W.ageOf(c.born_game, now), bornGame: c.born_game, health: c.health, generation: c.generation, x: c.x, y: c.y, z: c.z, yaw: c.yaw };
+  const charOut = (c, now = Date.now()) => { if (!c) return null; const v = { satiety: c.satiety ?? 80, health: c.health ?? 100 }; return { id: c.id, name: c.name, sex: c.sex, look: parseLook(c.look), age: W.ageOf(c.born_game, now), bornGame: c.born_game, health: v.health, satiety: v.satiety, generation: c.generation, x: c.x, y: c.y, z: c.z, yaw: c.yaw }; };
+  // ---------- 持ち物・採れる場所 ----------
+  const qInv = db.prepare('SELECT item, count FROM civ_items WHERE char_id = ? AND count > 0');
+  const qAddItem = db.prepare('INSERT INTO civ_items (char_id, item, count) VALUES (?, ?, ?) ON CONFLICT(char_id, item) DO UPDATE SET count = count + excluded.count');
+  const qSubItem = db.prepare('UPDATE civ_items SET count = count - ? WHERE char_id = ? AND item = ? AND count >= ?');
+  const qNode = db.prepare('INSERT INTO civ_nodes (id, taken, since) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET taken = excluded.taken, since = excluded.since');
+  const qVit = db.prepare('UPDATE civ_chars SET satiety = ?, health = ?, vitals_at = ? WHERE id = ?');
+  const qLog = db.prepare('INSERT INTO civ_log (char_id, kind, detail, at) VALUES (?, ?, ?, ?)');
+  const qBuildIns = db.prepare('INSERT INTO civ_builds (kind, x, z, rot, char_id, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const qBuildDel = db.prepare('UPDATE civ_builds SET removed_at = ? WHERE id = ? AND removed_at IS NULL');
+  const loadInv = (cid) => Object.fromEntries(qInv.all(cid).map((r) => [r.item, r.count]));
+  function nodeLeft(n, now) {
+    const def = D.NODES[n.type]; if (!def) return 0;
+    if (def.noWinter && W.clock(now).season === 3) return 0; // 冬は実がならない
+    const st = nodeState.get(n.id); if (!st || !st.taken) return def.amount;
+    if (now - st.since >= def.regrow) { st.taken = 0; return def.amount; }
+    return Math.max(0, def.amount - st.taken);
+  }
+  // 持ち物の増減 (かならずトランザクションの中で呼ぶ。足りなければ例外)
+  function take(p, use) { for (const [k, n] of Object.entries(use)) { if (qSubItem.run(n, p.c.id, k, n).changes !== 1) throw new Error('lack'); p.inv[k] -= n; if (!p.inv[k]) delete p.inv[k]; } }
+  function give(p, k, n) { qAddItem.run(p.c.id, k, n); p.inv[k] = (p.inv[k] || 0) + n; }
+  const has = (p, use) => Object.entries(use).every(([k, n]) => (p.inv[k] || 0) >= n);
+  function syncVitals(p, now, write) { const v = D.vitals(p.c, now); p.c.satiety = v.satiety; p.c.health = v.health; p.c.vitals_at = now; if (write) qVit.run(v.satiety, v.health, now, p.c.id); return v; }
+  const capOf = (p, now) => D.capacity(W.ageOf(p.c.born_game, now));
+  function meMsg(p, now) { const v = syncVitals(p, now, false); return { t: 'me', inv: p.inv, satiety: +v.satiety.toFixed(1), health: +v.health.toFixed(1), cap: +capOf(p, now).toFixed(1), w: +D.weightOf(p.inv).toFixed(2) }; }
+  const buildOut = (b) => ({ id: b.id, kind: b.kind, x: b.x, z: b.z, rot: b.rot, mine: false });
 
   // ---------- キャラ ----------
   app.get('/api/civ/me', requireAuth, (req, res) => {
@@ -76,16 +134,20 @@ module.exports = function install(app, ctx) {
   // ---------- リアルタイム ----------
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 });
   const players = new Map();
-  let loop = null, lastSave = Date.now();
+  let loop = null, lastSave = Date.now(), ticks = 0;
   const send = (p, m) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(m)); };
   const all = (m) => { const s = JSON.stringify(m); for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(s); };
   const pub = (p) => ({ sid: p.sid, name: p.c.name, sex: p.c.sex, look: parseLook(p.c.look), bornGame: p.c.born_game });
-  function save(p, now) { if (!p.dirty) return; p.dirty = false; qPos.run(+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), now, p.c.id); }
+  function save(p, now) { syncVitals(p, now, true); if (!p.dirty) return; p.dirty = false; qPos.run(+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), now, p.c.id); }
   function tick() {
     const now = Date.now();
     const rows = [...players.values()].map((p) => [p.sid, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim]);
     const s = JSON.stringify({ t: 's', p: rows }); for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(s);
-    if (now - lastSave > SAVE_MS) { lastSave = now; for (const p of players.values()) save(p, now); }
+    if (++ticks % 300 === 0) for (const [id, st] of nodeState) { // 30 秒ごと: 元にもどった場所を知らせる
+      const n = world.nodes.get(id); if (!n || !st.taken || now - st.since < D.NODES[n.type].regrow) continue;
+      st.taken = 0; qNode.run(id, 0, now); all({ t: 'node', id, left: D.NODES[n.type].amount });
+    }
+    if (now - lastSave > SAVE_MS) { lastSave = now; for (const p of players.values()) { save(p, now); send(p, meMsg(p, now)); } }
   }
   const startLoop = () => { if (!loop) loop = setInterval(tick, TICK_MS); };
   const stopLoop = () => { if (loop && !players.size) { clearInterval(loop); loop = null; } };
@@ -97,15 +159,20 @@ module.exports = function install(app, ctx) {
     if ([...players.values()].filter((p) => p.uid !== user.id).length >= MAX) { ws.send(JSON.stringify({ t: 'full' })); return ws.close(); }
     let x = Number.isFinite(c.x) ? c.x : world.spawns[0].x, z = Number.isFinite(c.z) ? c.z : world.spawns[0].z;
     const fixed = W.collide(world, { x, z }); x = fixed.x; z = fixed.z;
-    const p = { sid: crypto.randomBytes(6).toString('base64url'), uid: user.id, ws, c, x, y: W.heightAt(x, z), z, yaw: Number(c.yaw) || 0, anim: 0, lastPosAt: Date.now(), msgs: 0, msgWin: Date.now(), dirty: false };
+    c.vitals_at = Date.now(); qVit.run(c.satiety ?? 80, c.health ?? 100, c.vitals_at, c.id); // 満腹度は遊んでいるあいだだけへる (ログアウト中は止まる)
+    const p = { inv: loadInv(c.id), lastAct: 0, sid: crypto.randomBytes(6).toString('base64url'), uid: user.id, ws, c, x, y: W.heightAt(x, z), z, yaw: Number(c.yaw) || 0, anim: 0, lastPosAt: Date.now(), msgs: 0, msgWin: Date.now(), dirty: false };
     players.set(p.sid, p); startLoop();
-    send(p, { t: 'welcome', you: p.sid, now: Date.now(), me: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, char: charOut(c), players: [...players.values()].map(pub), admin: isAdmin(user) });
+    const now0 = Date.now(), nodes = []; for (const [id] of nodeState) { const n = world.nodes.get(id); if (n) { const l = nodeLeft(n, now0); if (l < D.NODES[n.type].amount) nodes.push([id, l]); } }
+    if (W.clock(now0).season === 3) for (const n of world.bushes) nodes.push([n.id, 0]);
+    send(p, { t: 'welcome', you: p.sid, now: now0, me: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, char: charOut(c), players: [...players.values()].map(pub), admin: isAdmin(user), nodes, builds: [...builds.values()].map((b) => ({ ...buildOut(b), mine: b.user_id === user.id })) });
+    send(p, meMsg(p, now0));
     all({ t: 'join', p: pub(p) });
     ws.on('message', (raw) => {
       const now = Date.now(); if (now - p.msgWin > 1000) { p.msgWin = now; p.msgs = 0; } if (++p.msgs > 40) return;
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (m.t === 'ping') return send(p, { t: 'pong', now, id: Number(m.id) || 0 });
+      if (m.t === 'act' || m.t === 'craft' || m.t === 'eat' || m.t === 'build' || m.t === 'unbuild') return handle(p, m, now);
       if (m.t !== 'pos') return;
       const nx = Number(m.x), ny = Number(m.y), nz = Number(m.z), yaw = Number(m.yaw);
       if (![nx, ny, nz, yaw].every(Number.isFinite)) return;
@@ -115,12 +182,62 @@ module.exports = function install(app, ctx) {
       if (Math.hypot(np.x - p.x, np.z - p.z) > vmax * dts + 0.6 || ny > g + 2.4 || ny < g - 0.6) { send(p, { t: 'fix', x: p.x, y: p.y, z: p.z }); return; } // 速すぎる・浮いている・地面の下 → もどす
       p.x = np.x; p.z = np.z; p.y = Math.max(g, ny); p.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); p.anim = [0, 1, 2, 3].includes(m.a) ? m.a : 0; p.dirty = true;
     });
-    ws.on('close', () => { if (players.get(p.sid) !== p) return; save(p, Date.now()); players.delete(p.sid); all({ t: 'leave', sid: p.sid }); stopLoop(); });
+    ws.on('close', () => { if (players.get(p.sid) !== p) return; p.dirty = true; save(p, Date.now()); players.delete(p.sid); all({ t: 'leave', sid: p.sid }); stopLoop(); });
   });
+  // ---------- 採る・作る・食べる・建てる (すべてサーバーが確かめる) ----------
+  const fail = (p, text) => send(p, { t: 'err', text });
+  function handle(p, m, now) {
+    if (now - p.lastAct < D.ACT_MS * 0.8) return fail(p, 'ちょっと待って');
+    p.lastAct = now;
+    const age = W.ageOf(p.c.born_game, now), cap = D.capacity(age), I = D.ITEMS;
+    try {
+      if (m.t === 'act') {
+        const n = typeof m.id === 'string' && m.id.length <= 8 ? world.nodes.get(m.id) : null; if (!n) return fail(p, 'そこには何もありません');
+        const def = D.NODES[n.type];
+        if (Math.hypot(n.x - p.x, n.z - p.z) > D.REACH + (n.r || 0) + 0.6) return fail(p, 'もっと近づいてください');
+        if (def.need && !p.inv[def.need]) return fail(p, `${I[def.need].name}が必要です`);
+        const left = nodeLeft(n, now); if (left <= 0) return fail(p, def.noWinter && W.clock(now).season === 3 ? '冬は実がなりません' : 'もう採りつくしました。しばらくすると元にもどります');
+        if (D.weightOf(p.inv) + I[def.give].w > cap + 1e-9) return fail(p, '重くてこれ以上持てません');
+        tx(() => { give(p, def.give, 1); const st = nodeState.get(n.id) || { taken: 0, since: now }; if (!st.taken) st.since = now; st.taken += 1; nodeState.set(n.id, st); qNode.run(n.id, st.taken, st.since); });
+        send(p, { ...meMsg(p, now), got: { item: def.give, n: 1 } }); all({ t: 'node', id: n.id, left: left - 1, by: p.sid });
+      } else if (m.t === 'craft') {
+        const r = Object.hasOwn(D.RECIPES, m.id) ? D.RECIPES[m.id] : null; if (!r) return fail(p, '作り方がありません');
+        if (r.tool && !p.inv[r.tool]) return fail(p, `${I[r.tool].name}が必要です`);
+        if (!has(p, r.use)) return fail(p, '材料が足りません');
+        const dw = I[r.out].w * r.n - D.weightOf(r.use); if (dw > 0 && D.weightOf(p.inv) + dw > cap + 1e-9) return fail(p, '重くてこれ以上持てません');
+        tx(() => { take(p, r.use); give(p, r.out, r.n); qLog.run(p.c.id, 'craft', r.out, now); });
+        send(p, { ...meMsg(p, now), got: { item: r.out, n: r.n, made: true } });
+      } else if (m.t === 'eat') {
+        const it = Object.hasOwn(I, m.id) ? I[m.id] : null; if (!it?.food) return fail(p, '食べられません'); if (!p.inv[m.id]) return fail(p, '持っていません');
+        const v = syncVitals(p, now, false); if (v.satiety >= 99.5) return fail(p, 'おなかいっぱいです');
+        tx(() => { take(p, { [m.id]: 1 }); p.c.satiety = Math.min(100, v.satiety + it.food); qVit.run(p.c.satiety, p.c.health, now, p.c.id); });
+        send(p, { ...meMsg(p, now), ate: m.id });
+      } else if (m.t === 'build') {
+        const bd = Object.hasOwn(D.BUILDS, m.kind) ? D.BUILDS[m.kind] : null; if (!bd) return fail(p, '建てられないものです');
+        const x = Number(m.x), z = Number(m.z), rot = Number(m.rot); if (![x, z, rot].every(Number.isFinite)) return;
+        if (Math.hypot(x - p.x, z - p.z) > D.BUILD_REACH) return fail(p, 'もっと近くに建ててください');
+        const why = W.canPlace(world, m.kind, x, z, rot); if (why) return fail(p, why);
+        if ([...builds.values()].filter((b) => b.user_id === p.uid).length >= D.BUILD_MAX) return fail(p, `建てられるのは ${D.BUILD_MAX} こまでです`);
+        if (bd.need && !p.inv[bd.need]) return fail(p, `${I[bd.need].name}が必要です`);
+        if (!has(p, bd.use)) return fail(p, '材料が足りません');
+        const b = tx(() => { take(p, bd.use); const id = Number(qBuildIns.run(m.kind, +x.toFixed(2), +z.toFixed(2), +rot.toFixed(3), p.c.id, p.uid, now).lastInsertRowid); qLog.run(p.c.id, 'build', m.kind, now); return { id, kind: m.kind, x: +x.toFixed(2), z: +z.toFixed(2), rot: +rot.toFixed(3), char_id: p.c.id, user_id: p.uid, created_at: now }; });
+        builds.set(b.id, b); W.addSolid(world, b);
+        send(p, meMsg(p, now)); for (const q of players.values()) send(q, { t: 'build', b: { ...buildOut(b), mine: q.uid === p.uid }, by: p.sid });
+      } else if (m.t === 'unbuild') {
+        const b = builds.get(Number(m.id)); if (!b) return fail(p, 'もうありません');
+        if (b.user_id !== p.uid) return fail(p, '自分で建てたものだけこわせます');
+        if (Math.hypot(b.x - p.x, b.z - p.z) > D.BUILD_REACH) return fail(p, 'もっと近づいてください');
+        const bd = D.BUILDS[b.kind];
+        tx(() => { if (qBuildDel.run(now, b.id).changes !== 1) throw new Error('gone'); for (const [k, n] of Object.entries(bd.use)) { const r = Math.floor(n * D.REFUND); if (r) give(p, k, r); } qLog.run(p.c.id, 'unbuild', b.kind, now); });
+        builds.delete(b.id); W.removeSolid(world, b);
+        send(p, meMsg(p, now)); all({ t: 'unbuild', id: b.id });
+      }
+    } catch (e) { if (e.message === 'lack' || e.message === 'gone') { p.inv = loadInv(p.c.id); return fail(p, 'できませんでした'); } throw e; }
+  }
   ctx.civUpgrade = (req, socket, head, user) => {
     if (!isTester(user)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, user));
   };
   app.get('/api/civ/status', (req, res) => res.json({ players: players.size, max: MAX, now: Date.now() }));
-  ctx.civDebug = { players, world };
+  ctx.civDebug = { players, world, builds, nodeState };
 };

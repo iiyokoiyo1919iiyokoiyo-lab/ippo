@@ -7,7 +7,7 @@
 import * as THREE from '../arena/vendor/three.module.min.js';
 import { mergeGeometries } from '../arena/vendor/jsm/utils/BufferGeometryUtils.js';
 import { createLook } from './look.js?v=2';
-const W = window.CivWorld, world = W.build();
+const W = window.CivWorld, DATA = window.CivData, world = W.build();
 const $ = (s) => document.querySelector(s);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('is-touch');
@@ -85,8 +85,16 @@ const pineCanopy = mergeGeometries([0, 1, 2, 3].map((k) => jitter(new THREE.Cone
 function instanced(geo, mat, list, place) { const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(); list.forEach((t, i) => { place(o, t); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; return add(m, true, true); }
 const broads = world.trees.filter((t) => t.kind === 'broad'), pines = world.trees.filter((t) => t.kind === 'pine');
 const placeTree = (o, t) => { o.position.set(t.x, t.y - 0.15, t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(t.s); };
-instanced(broadTrunk, barkMat, broads, placeTree); const broadLeaves = instanced(broadCanopy, leafMat, broads, placeTree);
-instanced(pineTrunk, barkMat, pines, placeTree); const pineLeaves = instanced(pineCanopy, pineMat, pines, placeTree);
+const broadTrunks = instanced(broadTrunk, barkMat, broads, placeTree), broadLeaves = instanced(broadCanopy, leafMat, broads, placeTree);
+const pineTrunks = instanced(pineTrunk, barkMat, pines, placeTree), pineLeaves = instanced(pineCanopy, pineMat, pines, placeTree);
+// 採れる場所の見た目を変える (へったら小さく・なくなったら消す / 切り株にする)
+const nodeVis = new Map(), nodeLeft = new Map(), tmpO = new THREE.Object3D();
+function registerNodes(list, parts) { // parts: [mesh, place, vis(left, amount) → [sx, sy, sz]]
+  list.forEach((t, i) => nodeVis.set(t.id, (left) => { const amt = DATA.NODES[t.type].amount; for (const [m, place, vis] of parts) { place(tmpO, t); const [a, b, c] = vis(left, amt); tmpO.scale.multiply(new THREE.Vector3(a || 1e-4, b || 1e-4, c || 1e-4)); tmpO.updateMatrix(); m.setMatrixAt(i, tmpO.matrix); m.instanceMatrix.needsUpdate = true; } }));
+}
+const ONE = [1, 1, 1], ZERO = [0, 0, 0];
+registerNodes(broads, [[broadTrunks, placeTree, (l) => (l > 0 ? ONE : [1.15, 0.09, 1.15])], [broadLeaves, placeTree, (l) => (l > 0 ? ONE : ZERO)]]);
+registerNodes(pines, [[pineTrunks, placeTree, (l) => (l > 0 ? ONE : [1.15, 0.07, 1.15])], [pineLeaves, placeTree, (l) => (l > 0 ? ONE : ZERO)]]);
 function paintTrees(season) {
   const S = SEASON_COL[season], c = new THREE.Color();
   broads.forEach((t, i) => { c.set(S.leaf[(W.hash(i, 7, 3) * S.leaf.length) | 0]).multiplyScalar(0.85 + W.hash(i, 8, 3) * 0.3); broadLeaves.setColorAt(i, c); });
@@ -96,7 +104,30 @@ function paintTrees(season) {
 // ---------- 岩 ----------
 { const g = jitter(new THREE.DodecahedronGeometry(1, 1), 0.45, 21); g.scale(1.1, 0.72, 0.95);
   const m = instanced(g, rockMat, world.rocks, (o, r) => { o.position.set(r.x, r.y + r.s * 0.2, r.z); o.rotation.set(0, r.rot, 0); o.scale.setScalar(r.s); }); const c = new THREE.Color();
-  world.rocks.forEach((r, i) => { c.setHSL(0.09, 0.05 + W.hash(i, 1, 9) * 0.06, 0.42 + W.hash(i, 2, 9) * 0.16); m.setColorAt(i, c); }); m.instanceColor.needsUpdate = true; }
+  world.rocks.forEach((r, i) => { c.setHSL(0.09, 0.05 + W.hash(i, 1, 9) * 0.06, 0.42 + W.hash(i, 2, 9) * 0.16); m.setColorAt(i, c); }); m.instanceColor.needsUpdate = true;
+  registerNodes(world.rocks, [[m, (o, r) => { o.position.set(r.x, r.y + r.s * 0.2, r.z); o.rotation.set(0, r.rot, 0); o.scale.setScalar(r.s); }, (l, a) => { const k = 0.55 + 0.45 * l / a; return [k, k, k]; }]]); }
+// ---------- 採れる小さなもの: 実のなる茂み・火打ち石・繊維の草・落ちた枝 ----------
+{
+  const bushMat = new THREE.MeshStandardMaterial({ map: leafMap, normalMap: leafN, color: '#4f7a34', roughness: 0.85 });
+  const berryMat = new THREE.MeshStandardMaterial({ color: '#3b2a7a', roughness: 0.35, metalness: 0.05, emissive: '#1a0d33', emissiveIntensity: 0.4 });
+  const bushGeo = mergeGeometries([blob(0.6, 0, 0.45, 0, 61), blob(0.45, 0.4, 0.35, 0.2, 62), blob(0.42, -0.35, 0.33, -0.2, 63)]);
+  const berryGeo = mergeGeometries(Array.from({ length: 14 }, (_, k) => { const a = k * 2.4, h = 0.25 + (k % 5) * 0.12, r = 0.55 + (k % 3) * 0.08; return new THREE.SphereGeometry(0.05, 6, 5).translate(Math.cos(a) * r, h, Math.sin(a) * r * 0.8); }));
+  const placeB = (o, t) => { o.position.set(t.x, t.y - 0.05, t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(t.s); };
+  const bm = instanced(bushGeo, bushMat, world.bushes, placeB), brm = instanced(berryGeo, berryMat, world.bushes, placeB);
+  registerNodes(world.bushes, [[brm, placeB, (l) => (l > 0 && seasonNow !== 3 ? ONE : ZERO)]]);
+  const flintMat = new THREE.MeshStandardMaterial({ color: '#3d4148', roughness: 0.3, metalness: 0.1 });
+  const flintGeo = mergeGeometries([jitter(new THREE.DodecahedronGeometry(0.13, 0), 0.5, 71).translate(0, 0.06, 0), jitter(new THREE.DodecahedronGeometry(0.09, 0), 0.5, 72).translate(0.18, 0.04, 0.1), jitter(new THREE.DodecahedronGeometry(0.07, 0), 0.5, 73).translate(-0.12, 0.03, 0.15)]);
+  const placeS = (o, t) => { o.position.set(t.x, t.y, t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(1); };
+  const fm = instanced(flintGeo, flintMat, world.flints, placeS); registerNodes(world.flints, [[fm, placeS, (l) => (l > 0 ? ONE : ZERO)]]);
+  const fiberTex = (() => { const c = cv(128), g = c.getContext('2d'); for (let i = 0; i < 34; i++) { const x = 20 + R() * 88, h = 90 + R() * 38; g.strokeStyle = `rgb(${150 + R() * 60 | 0},${160 + R() * 60 | 0},${90 + R() * 40 | 0})`; g.lineWidth = 2 + R() * 2; g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + (R() - 0.5) * 20, 128 - h * 0.6, x + (R() - 0.5) * 30, 128 - h); g.stroke(); } return tex(c, false); })();
+  const fiberGeo = mergeGeometries([0, 1, 2].map((k) => new THREE.PlaneGeometry(0.9, 1.0).translate(0, 0.5, 0).rotateY(k * Math.PI / 3)));
+  const fiberMat = new THREE.MeshStandardMaterial({ map: fiberTex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
+  const gm = instanced(fiberGeo, fiberMat, world.fibers, placeS); gm.castShadow = false; registerNodes(world.fibers, [[gm, placeS, (l, a) => (l > 0 ? [1, 0.5 + 0.5 * l / a, 1] : ZERO)]]);
+  const stickGeo = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.04, 1.2, 5).rotateZ(Math.PI / 2).rotateY(0.3).translate(0, 0.04, 0), new THREE.CylinderGeometry(0.025, 0.03, 0.9, 5).rotateZ(Math.PI / 2).rotateY(-0.6).translate(0.1, 0.07, 0.2), new THREE.CylinderGeometry(0.02, 0.03, 0.7, 5).rotateZ(Math.PI / 2).rotateY(1.4).translate(-0.2, 0.03, -0.1)]);
+  const sm = instanced(stickGeo, woodMat, world.sticks, placeS); registerNodes(world.sticks, [[sm, placeS, (l) => (l > 0 ? ONE : ZERO)]]);
+}
+function setNode(id, left) { nodeLeft.set(id, left); nodeVis.get(id)?.(left); }
+const leftOf = (n) => (n.type === 'bush' && seasonNow === 3 ? 0 : nodeLeft.has(n.id) ? nodeLeft.get(n.id) : DATA.NODES[n.type].amount);
 // ---------- 草むら (画質が中以上) ----------
 let tufts = null;
 if (LOOK.Q.grass) {
@@ -106,7 +137,7 @@ if (LOOK.Q.grass) {
   const pts = []; for (let i = 0; pts.length < LOOK.Q.grass && i < LOOK.Q.grass * 6; i++) { const a = R() * 6.283, r = Math.sqrt(R()) * 170, x = W.SPAWN.x + Math.cos(a) * r, z = W.SPAWN.z + Math.sin(a) * r * 0.9; const k = W.groundKind(x, z); if ((k === 'grass' || (k === 'forest' && R() < 0.35)) && Math.hypot(x - W.SPAWN.x, z - W.SPAWN.z) > 7) pts.push({ x, z, y: W.heightAt(x, z), s: 0.6 + R() * 0.9, rot: R() * 6.28 }); }
   tufts = instanced(geo, mat, pts, (o, t) => { o.position.set(t.x, t.y - 0.03, t.z); o.rotation.set(0, t.rot, 0); o.scale.set(t.s, t.s * (0.8 + W.hash(t.x | 0, t.z | 0, 4) * 0.6), t.s); }); tufts.castShadow = false;
 }
-function paintSeason(season) { if (season === seasonNow) return; seasonNow = season; paintTerrain(season); paintTrees(season); if (tufts) tufts.material.color.set(SEASON_COL[season].tuft); }
+function paintSeason(season) { if (season === seasonNow) return; seasonNow = season; paintTerrain(season); paintTrees(season); if (tufts) tufts.material.color.set(SEASON_COL[season].tuft); for (const b of world.bushes) nodeVis.get(b.id)?.(leftOf(b)); }
 
 // ---------- 始まりの集落: たき火と毛皮の小屋 ----------
 let fireLight = null, flame = null;
@@ -172,6 +203,7 @@ function animPerson(m, dt, anim, now) {
     arm.a.rotation.x = -s * d * k * 0.8; arm.b.rotation.x = -(0.15 + k * 0.5); arm.a.rotation.z = (i ? -1 : 1) * 0.08; }
   const breathe = Math.sin(now / 700) * 0.01;
   m.body.position.y = Math.abs(Math.cos(m.phase)) * k * 0.05 * m.scale; m.torso.scale.y = 1 + breathe; m.body.rotation.x = anim === 2 ? -0.12 : 0;
+  if (m.actT > 0) { m.actT -= dt; const t = 1 - Math.max(0, m.actT) / 0.6, a = m.arms[1]; a.a.rotation.x = -2.5 + Math.sin(t * Math.PI) * 2.0; a.b.rotation.x = -0.4; m.body.rotation.x = Math.sin(t * Math.PI) * 0.25; } // 採るときの腕の動き
 }
 
 // ---------- 入力 ----------
@@ -212,6 +244,7 @@ function renderWho() {
   const age = W.ageOf(myChar.bornGame, sNow());
   el.append(E('b', null, myChar.name), E('div', null, `${ageText(age)} · ${myChar.sex === 'f' ? '女' : '男'} · 第 ${myChar.generation} 世代`));
   const bar = E('div', 'bar'), i = E('i'); i.style.width = Math.max(0, Math.min(100, myChar.health)) + '%'; bar.append(i); el.append(E('div', null, `体力 ${Math.round(myChar.health)}`), bar);
+  { const b2 = E('div', 'bar'), i2 = E('i'); i2.style.width = Math.max(0, Math.min(100, stats.satiety)) + '%'; i2.style.background = 'linear-gradient(90deg,#5c940d,#94d82d)'; b2.append(i2); el.append(E('div', null, `満腹度 ${Math.round(stats.satiety)} · 荷物 ${stats.w.toFixed(1)}/${stats.cap.toFixed(0)}kg`), b2); }
 }
 let lastClockMin = -1;
 function renderClock(ck) {
@@ -233,7 +266,7 @@ function connect() {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === 'welcome') {
       you = m.you; offset = m.now - Date.now(); myChar = m.char; admin = m.admin; Object.assign(me, { x: m.me.x, y: m.me.y, z: m.me.z, yaw: m.me.yaw || 0 });
-      for (const o of others.values()) scene.remove(o.g); others.clear(); for (const p of m.players) addPlayer(p);
+      for (const o of others.values()) scene.remove(o.g); others.clear(); for (const p of m.players) addPlayer(p); onWelcomeM3(m);
       if (myModel) scene.remove(myModel.g); myModel = makePerson({ ...myChar, name: '' });
       const b = $('#start'); b.disabled = false; b.textContent = playing ? 'つづける' : '大地に立つ'; b.onclick = begin;
       $('#status').textContent = `いま ${m.players.length} 人がこの世界にいます`; renderWho();
@@ -243,6 +276,7 @@ function connect() {
     else if (m.t === 'leave') { const o = others.get(m.sid); if (o) { scene.remove(o.g); others.delete(m.sid); } }
     else if (m.t === 's') { for (const [sid, x, y, z, yaw, a] of m.p) { if (sid === you) continue; const o = others.get(sid); if (o) Object.assign(o, { tx: x, ty: y, tz: z, tyaw: yaw, anim: a }); } }
     else if (m.t === 'fix') Object.assign(me, { x: m.x, y: m.y, z: m.z, vy: 0 });
+    else if (onM3(m)) {}
     else if (m.t === 'pong') { if (m.id && pingAt.has(m.id)) { const rt = Date.now() - pingAt.get(m.id); pingAt.delete(m.id); offset = m.now + rt / 2 - Date.now(); } }
   };
   ws.onclose = (e) => {
@@ -254,7 +288,7 @@ function connect() {
 const pingAt = new Map(); let pingId = 0;
 setInterval(() => { if (ws?.readyState === 1) { const id = ++pingId; pingAt.set(id, Date.now()); ws.send(JSON.stringify({ t: 'ping', id })); } }, 10000);
 function begin() { playing = true; $('#center').classList.add('hide'); for (const id of ['#stick', '#jump']) $(id).hidden = false; $('#where').hidden = false; if (!isTouch) canvas.requestPointerLock?.(); }
-document.addEventListener('pointerlockchange', () => { if (!isTouch && playing && document.pointerLockElement !== canvas) { playing = false; $('#center').classList.remove('hide'); $('#start').textContent = 'つづける'; } });
+document.addEventListener('pointerlockchange', () => { if (!isTouch && playing && !uiOpen && document.pointerLockElement !== canvas) { cancelPlace(); playing = false; $('#center').classList.remove('hide'); $('#start').textContent = 'つづける'; } });
 
 // ---------- キャラを作る ----------
 const draft = { sex: 'm', look: { skin: 1, hair: 0, hairColor: 0, cloth: 0 } };
@@ -296,6 +330,158 @@ $('#born').onclick = async () => {
 { const sel = document.createElement('select'); sel.style.cssText = 'margin-top:10px;font:inherit;padding:4px 8px;border-radius:6px'; sel.setAttribute('aria-label', '画質');
   for (const q of LOOK.qualities) { const o = document.createElement('option'); o.value = q; o.textContent = `画質: ${LOOK.QN[q]}`; if (q === LOOK.quality) o.selected = true; sel.append(o); }
   sel.onchange = () => LOOK.setQuality(sel.value); $('#center > div').append(document.createElement('br'), sel); }
+
+// ---------- M3: 採る・持ち物・作る・建てる ----------
+const I = DATA.ITEMS, stats = { inv: {}, satiety: 80, health: 100, cap: 15, w: 0 };
+let uiOpen = false, placing = null, target = null, lastTargetAt = 0, lastActAt = 0;
+const buildObjs = new Map(); // id → { b, g, fire }
+function toast(text, ng) { const d = E('div', 'tst' + (ng ? ' ng' : ''), text); document.body.append(d); setTimeout(() => d.remove(), 1800); }
+const flameTex = (() => { const fc = cv(128), g = fc.getContext('2d'), gr = g.createRadialGradient(64, 80, 4, 64, 70, 60); gr.addColorStop(0, 'rgba(255,240,190,1)'); gr.addColorStop(0.3, 'rgba(255,160,50,.9)'); gr.addColorStop(0.7, 'rgba(220,60,10,.35)'); gr.addColorStop(1, 'rgba(120,20,0,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(64, 74, 40, 56, 0, 0, 7); g.fill(); return tex(fc, false); })();
+const thatch = new THREE.MeshStandardMaterial({ map: leafMap, normalMap: leafN, color: '#6f6a3a', roughness: 0.95, side: THREE.DoubleSide });
+// 建てたものの形
+function makeBuild(kind) {
+  const g = new THREE.Group(), P = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  let fire = null;
+  if (kind === 'campfire') {
+    for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; P(jitter(new THREE.DodecahedronGeometry(0.17, 0), 0.4, 90 + k), rockMat, Math.cos(a) * 0.6, 0.07, Math.sin(a) * 0.6); }
+    for (let k = 0; k < 4; k++) P(new THREE.CylinderGeometry(0.06, 0.07, 0.9, 6), woodMat, 0, 0.16, 0, 1.15, k * 1.57, 0);
+    fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(2.2, 1.6, 1.1) })); fire.scale.set(0.9, 1.2, 1); fire.position.y = 0.6; g.add(fire);
+  } else if (kind === 'lean_to') {
+    for (const s of [-1, 1]) P(new THREE.CylinderGeometry(0.07, 0.09, 1.9, 6), woodMat, s * 1.4, 0.95, -0.9);
+    P(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), woodMat, 0, 1.85, -0.9, 0, 0, Math.PI / 2);
+    for (let k = 0; k < 7; k++) P(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 6), woodMat, -1.35 + k * 0.45, 0.95, 0.05, -0.9, 0, 0);
+    P(new THREE.BoxGeometry(3.1, 0.1, 2.35), thatch, 0, 1.0, 0.1, -0.9 + Math.PI / 2 - Math.PI / 2 + 0.67, 0, 0).rotation.x = 0.67;
+  } else if (kind === 'fence') {
+    for (const x of [-1.4, 0, 1.4]) P(new THREE.CylinderGeometry(0.07, 0.08, 1.3, 6), woodMat, x, 0.6, 0);
+    for (const y of [0.45, 0.95]) P(new THREE.CylinderGeometry(0.05, 0.05, 3.1, 6), woodMat, 0, y, 0, 0, 0, Math.PI / 2);
+  }
+  return { g, fire };
+}
+function addBuild(b) {
+  if (buildObjs.has(b.id)) return; const { g, fire } = makeBuild(b.kind);
+  g.position.set(b.x, W.heightAt(b.x, b.z), b.z); g.rotation.y = b.rot; scene.add(g); buildObjs.set(b.id, { b, g, fire }); W.addSolid(world, b);
+}
+function removeBuild(id) { const o = buildObjs.get(id); if (!o) return; scene.remove(o.g); W.removeSolid(world, o.b); buildObjs.delete(id); }
+// 夜を照らすたき火の光: 4 つの光を近いたき火にわりあてる (光の数を変えるとシェーダーが作り直しになるので数は固定)
+const fireLights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight('#ff9a48', 0, 18, 1.6); scene.add(l); return l; });
+let fireAssignAt = 0;
+function updateFires(now) {
+  if (now - fireAssignAt > 500) { fireAssignAt = now; const list = [...buildObjs.values()].filter((o) => o.fire).sort((a, b) => Math.hypot(a.b.x - me.x, a.b.z - me.z) - Math.hypot(b.b.x - me.x, b.b.z - me.z)); fireLights.forEach((l, i) => { const o = list[i]; l.userData.o = o; if (o) l.position.set(o.b.x, W.heightAt(o.b.x, o.b.z) + 1, o.b.z); }); }
+  for (const l of fireLights) l.intensity = l.userData.o ? (3 + LOOK.night * 8) * (0.85 + Math.sin(now / 80 + l.id) * 0.08 + Math.random() * 0.05) : 0;
+  for (const o of buildObjs.values()) if (o.fire) o.fire.scale.set(0.9 + Math.sin(now / 70 + o.b.id) * 0.07, 1.2 + Math.sin(now / 55 + o.b.id) * 0.1, 1);
+}
+// 近くの採れる場所 (前にあるもの) をえらぶ
+function findTarget() {
+  let best = null, bd = Infinity; const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+  for (const n of world.nodes.values()) {
+    const dx = n.x - me.x, dz = n.z - me.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+    const d = Math.hypot(dx, dz), lim = DATA.REACH + (n.r || 0); if (d > lim) continue;
+    const front = d < 0.8 ? 1 : (dx * fx + dz * fz) / d; if (front < 0.2) continue;
+    const score = d - front * 0.8; if (score < bd) { bd = score; best = n; }
+  }
+  let mine = null; for (const o of buildObjs.values()) { if (!o.b.mine) continue; const d = Math.hypot(o.b.x - me.x, o.b.z - me.z); if (d < 3.2 && (!mine || d < mine.d)) mine = { o, d }; }
+  return { node: best, build: mine?.o || null };
+}
+function renderPrompt() {
+  const el = $('#prompt'), ab = $('#actbtn');
+  if (!playing || placing || uiOpen || (!target?.node && !target?.build)) { el.hidden = true; ab.hidden = true; return; }
+  el.hidden = false; el.textContent = '';
+  if (target.node) {
+    const n = target.node, def = DATA.NODES[n.type], left = leftOf(n), row = E('div');
+    if (!isTouch) row.append(E('kbd', null, 'E'));
+    row.append(document.createTextNode(left > 0 ? def.verb : `${def.name} (採りつくした)`)); el.append(row);
+    const note = left <= 0 ? (n.type === 'bush' && seasonNow === 3 ? '冬は実がなりません' : 'しばらくすると元にもどります') : def.need && !stats.inv[def.need] ? `${I[def.need].name}が必要です` : `${I[def.give].icon} ${I[def.give].name} · のこり ${left}`;
+    el.append(E('small', null, note)); ab.hidden = !(left > 0); ab.textContent = '採る';
+  } else ab.hidden = true;
+  if (target.build) { const row = E('small'); row.textContent = `${isTouch ? '' : 'X: '}${DATA.BUILDS[target.build.b.kind].name}をこわす (材料が半分もどる)`; el.append(row); }
+}
+function doAct() {
+  const now = performance.now(); if (now - lastActAt < DATA.ACT_MS || !target?.node || ws?.readyState !== 1) return;
+  const n = target.node, def = DATA.NODES[n.type];
+  if (leftOf(n) <= 0) return toast(n.type === 'bush' && seasonNow === 3 ? '冬は実がなりません' : 'もう採りつくしました', true);
+  if (def.need && !stats.inv[def.need]) return toast(`${I[def.need].name}が必要です (持ち物 → 作る)`, true);
+  lastActAt = now; if (myModel) myModel.actT = 0.6; me.yaw = Math.atan2(-(n.x - me.x), -(n.z - me.z));
+  ws.send(JSON.stringify({ t: 'act', id: n.id }));
+}
+function doUnbuild() { if (!target?.build || ws?.readyState !== 1) return; if (!confirm(`${DATA.BUILDS[target.build.b.kind].name}をこわしますか？ (材料が半分もどります)`)) return; ws.send(JSON.stringify({ t: 'unbuild', id: target.build.b.id })); }
+// 持ち物の画面
+function openInv() { uiOpen = true; if (document.pointerLockElement) document.exitPointerLock(); renderInv(); $('#inv').hidden = false; }
+function closeInv() { uiOpen = false; $('#inv').hidden = true; if (playing && !isTouch) canvas.requestPointerLock?.(); }
+const useText = (use) => Object.entries(use).map(([k, n]) => `${I[k].name}×${n}`).join('・');
+function renderInv() {
+  const box = $('#inv'); box.textContent = '';
+  const h = E('h2', null, '持ち物'), x = E('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.onclick = closeInv; h.append(x); box.append(h);
+  const full = stats.w >= stats.cap - 0.01, wb = E('div', 'wbar' + (full ? ' full' : '')), wi = E('i'); wi.style.width = Math.min(100, stats.w / stats.cap * 100) + '%'; wb.append(wi);
+  box.append(E('div', null, `重さ ${stats.w.toFixed(1)} / ${stats.cap.toFixed(1)} kg${full ? ' (いっぱい)' : ''}`), wb, E('div', null, `満腹度 ${Math.round(stats.satiety)} · 体力 ${Math.round(stats.health)}`));
+  const keys = Object.keys(stats.inv).filter((k) => stats.inv[k] > 0 && I[k]);
+  if (!keys.length) box.append(E('div', 'empty', 'まだ何も持っていません。落ちた枝・草・石・木の実を集めよう'));
+  for (const k of keys) {
+    const r = E('div', 'it'); r.append(E('span', 'ic', I[k].icon), E('span', 'nm', I[k].name + (I[k].tool ? ' (道具)' : '')), E('span', 'ct', '×' + stats.inv[k]));
+    if (I[k].food) { const b = E('button', null, '食べる'); b.type = 'button'; b.disabled = stats.satiety >= 99.5; b.onclick = () => ws?.send(JSON.stringify({ t: 'eat', id: k })); r.append(b); }
+    box.append(r);
+  }
+  box.append(E('h3', null, '作る'));
+  for (const [id, rc] of Object.entries(DATA.RECIPES)) {
+    const ok = Object.entries(rc.use).every(([k, n]) => (stats.inv[k] || 0) >= n) && (!rc.tool || stats.inv[rc.tool]);
+    const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, `${I[rc.out].icon} ${rc.name}`), E('small', null, '材料: ' + useText(rc.use)));
+    if (rc.tool) d.append(E('small', stats.inv[rc.tool] ? null : 'lack', `道具: ${I[rc.tool].name}`));
+    const b = E('button', null, '作る'); b.type = 'button'; b.disabled = !ok; b.onclick = () => ws?.send(JSON.stringify({ t: 'craft', id })); r.append(d, b); box.append(r);
+  }
+  box.append(E('h3', null, '建てる'));
+  for (const [kind, bd] of Object.entries(DATA.BUILDS)) {
+    const ok = Object.entries(bd.use).every(([k, n]) => (stats.inv[k] || 0) >= n) && (!bd.need || stats.inv[bd.need]);
+    const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, bd.name), E('small', null, bd.desc), E('small', null, '材料: ' + useText(bd.use)));
+    if (bd.need) d.append(E('small', stats.inv[bd.need] ? null : 'lack', `必要: ${I[bd.need].name} (へらない)`));
+    const b = E('button', null, '建てる'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { closeInv(); startPlace(kind); }; r.append(d, b); box.append(r);
+  }
+  const help = E('p', 'empty'); help.textContent = isTouch ? '採れる物に近づくと「採る」ボタンが出ます' : '採れる物に近づいて E · 持ち物は I · 自分の建てたものに近づいて X でこわす'; box.append(help);
+}
+// 置く場所をえらぶ
+const ghostOk = new THREE.MeshBasicMaterial({ color: '#69db7c', transparent: true, opacity: 0.45, depthWrite: false }), ghostNg = new THREE.MeshBasicMaterial({ color: '#ff6b6b', transparent: true, opacity: 0.45, depthWrite: false });
+function startPlace(kind) {
+  cancelPlace(); const { g } = makeBuild(kind); g.traverse((o) => { if (o.isMesh) { o.material = ghostOk; o.castShadow = false; } if (o.isSprite) o.visible = false; }); scene.add(g);
+  placing = { kind, g, rot: 0, ok: false, x: 0, z: 0 }; $('#placebar').hidden = false;
+}
+function cancelPlace() { if (placing) { scene.remove(placing.g); placing = null; } $('#placebar').hidden = true; }
+function updatePlace() {
+  if (!placing) return; const d = placing.kind === 'lean_to' ? 3.6 : 2.6, x = me.x - Math.sin(me.yaw) * d, z = me.z - Math.cos(me.yaw) * d, rot = me.yaw + placing.rot;
+  placing.x = x; placing.z = z; placing.r = rot; placing.g.position.set(x, W.heightAt(x, z), z); placing.g.rotation.y = rot;
+  const why = W.canPlace(world, placing.kind, x, z, rot) || (Object.entries(DATA.BUILDS[placing.kind].use).every(([k, n]) => (stats.inv[k] || 0) >= n) ? null : '材料が足りません');
+  if (placing.ok !== !why || placing.why !== why) { placing.ok = !why; placing.why = why; placing.g.traverse((o) => { if (o.isMesh) o.material = why ? ghostNg : ghostOk; }); const m = $('#placemsg'); m.textContent = why || `${DATA.BUILDS[placing.kind].name}をここに建てる${isTouch ? '' : ' (クリック / E · R で回す · Esc でやめる)'}`; m.className = why ? 'ng' : ''; }
+}
+function confirmPlace() { if (!placing) return; if (!placing.ok) return toast(placing.why || '置けません', true); ws?.send(JSON.stringify({ t: 'build', kind: placing.kind, x: +placing.x.toFixed(2), z: +placing.z.toFixed(2), rot: +placing.r.toFixed(3) })); cancelPlace(); }
+$('#pl-ok').onclick = confirmPlace; $('#pl-rot').onclick = () => { if (placing) placing.rot += Math.PI / 4; }; $('#pl-no').onclick = cancelPlace;
+$('#bagbtn').onclick = () => (uiOpen ? closeInv() : openInv());
+$('#actbtn').addEventListener('touchstart', (e) => { e.preventDefault(); doAct(); }, { passive: false });
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || !playing && !uiOpen) return;
+  if (e.code === 'KeyE') { if (placing) confirmPlace(); else doAct(); }
+  else if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); if (uiOpen) closeInv(); else { cancelPlace(); openInv(); } }
+  else if (e.code === 'KeyR' && placing) placing.rot += Math.PI / 4;
+  else if (e.code === 'KeyX' && !placing) doUnbuild();
+  else if (e.code === 'Escape') { if (placing) cancelPlace(); else if (uiOpen) closeInv(); }
+});
+canvas.addEventListener('click', () => { if (placing && document.pointerLockElement === canvas) confirmPlace(); });
+// サーバーからの知らせ (M3)
+function onM3(m) {
+  if (m.t === 'me') { Object.assign(stats, { inv: m.inv || {}, satiety: m.satiety, health: m.health, cap: m.cap, w: m.w }); if (myChar) { myChar.health = m.health; myChar.satiety = m.satiety; } renderWho(); if (uiOpen) renderInv();
+    if (m.got) toast(`${I[m.got.item].icon} ${I[m.got.item].name} ${m.got.made ? 'を作った' : '+' + m.got.n}`); if (m.ate) toast(`${I[m.ate].icon} ${I[m.ate].name}を食べた (満腹度 ${Math.round(m.satiety)})`); return true; }
+  if (m.t === 'node') { setNode(m.id, m.left); const o = others.get(m.by); if (o) o.actT = 0.6; return true; }
+  if (m.t === 'build') { addBuild(m.b); if (m.by === you) toast(`${DATA.BUILDS[m.b.kind].name}を建てた`); return true; }
+  if (m.t === 'unbuild') { removeBuild(m.id); return true; }
+  if (m.t === 'err') { toast(m.text, true); return true; }
+  return false;
+}
+function onWelcomeM3(m) {
+  for (const id of [...nodeLeft.keys()]) setNode(id, DATA.NODES[world.nodes.get(id).type].amount); nodeLeft.clear();
+  for (const [id, left] of m.nodes || []) setNode(id, left);
+  for (const id of [...buildObjs.keys()]) removeBuild(id); for (const b of m.builds || []) addBuild(b);
+  $('#bagbtn').hidden = false;
+}
+function m3Frame(dt, now) {
+  if (playing && now - lastTargetAt > 150) { lastTargetAt = now; target = findTarget(); renderPrompt(); }
+  updatePlace(); updateFires(now);
+}
 
 // ---------- 毎フレーム ----------
 const clock = new THREE.Clock(), camOff = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -345,6 +531,7 @@ function frame() {
     setAge(o, W.ageOf(o.bornGame, real)); animPerson(o, dt, o.anim, now);
     if (o.tag) o.tag.visible = gp.distanceTo(camera.position) < 18;
   }
+  m3Frame(dt, now);
   // たき火のゆらぎ (夜ほど明るく見える)
   if (fireLight) { const fl = 0.8 + Math.sin(now / 90) * 0.08 + Math.sin(now / 37) * 0.06 + Math.random() * 0.05; fireLight.intensity = (4 + LOOK.night * 10) * fl; flame.scale.set(1.05 + Math.sin(now / 70) * 0.08, 1.45 * fl + 0.1, 1); }
   waterN.offset.set(now / 60000, now / 26000);
@@ -353,5 +540,6 @@ function frame() {
   LOOK.render(now);
   requestAnimationFrame(frame);
 }
+if (DEBUG) window.__civW = world;
 if (DEBUG) window.__civ = { me, camera, others, LOOK, THREE, W, setHour: (h) => { hourOverride = h; lastClockMin = -1; }, get char() { return myChar; } };
 requestAnimationFrame(frame);

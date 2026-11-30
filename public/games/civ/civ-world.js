@@ -67,11 +67,29 @@
     // 始まりの集落: たき火と石の輪・毛皮の小屋 4 つ
     props.push({ kind: 'fire', x: SPAWN.x, z: SPAWN.z, y: heightAt(SPAWN.x, SPAWN.z), r: 0.9 });
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.5, x = SPAWN.x + Math.cos(a) * 9, z = SPAWN.z + Math.sin(a) * 9; props.push({ kind: 'tent', x, z, y: heightAt(x, z), r: 1.7, rot: -a + Math.PI / 2 }); }
+    // 採れる小さなもの (M3 で追加。木・岩の並びは変えない): 実のなる茂み・火打ち石・繊維の草・落ちた枝。当たり判定なし
+    const bushes = [], flints = [], fibers = [], sticks = [];
+    const G2 = 7, n2 = Math.floor(SIZE / G2);
+    for (let i = 0; i < n2; i++) for (let j = 0; j < n2; j++) {
+      const x = -HALF + (i + hash(i, j, SEED + 101)) * G2, z = -HALF + (j + hash(i, j, SEED + 102)) * G2;
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 16 || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 11) continue;
+      const h = heightAt(x, z); if (h < 0.4 || slope(x, z) > 0.6) continue;
+      const f = forest(x, z), rk = rockiness(x, z), rd = riverDist(x, z), r = hash(i, j, SEED + 103), rot = hash(i, j, SEED + 104) * 6.28;
+      if (rd < RIVER_W + 14 && rd > RIVER_W + 2 && r < 0.28) flints.push({ x, z, y: h, rot });                 // 川原の火打ち石
+      else if (rk > 0.4 && r < 0.2) flints.push({ x, z, y: h, rot });
+      else if (f > 0.3 && r < 0.22 * f + 0.05) sticks.push({ x, z, y: h, rot });                             // 森の落ちた枝
+      else if (f > 0.15 && f < 0.85 && r < 0.4) bushes.push({ x, z, y: h, rot, s: 0.8 + hash(i, j, SEED + 105) * 0.5 }); // 森のふちの茂み
+      else if (f < 0.3 && rk < 0.3 && r < 0.3) fibers.push({ x, z, y: h, rot });                              // 平原の繊維の草
+    }
+    const nodes = new Map();
+    trees.forEach((o, i) => { o.id = 't' + i; o.type = 'tree'; nodes.set(o.id, o); });
+    rocks.forEach((o, i) => { o.id = 'r' + i; o.type = 'rock'; nodes.set(o.id, o); });
+    for (const [list, c, type] of [[bushes, 'b', 'bush'], [flints, 'f', 'flint'], [fibers, 'g', 'fiber'], [sticks, 's', 'sticks']]) list.forEach((o, i) => { o.id = c + i; o.type = type; nodes.set(o.id, o); });
     const solids = [...trees, ...rocks, ...props];
     const grid = new Map(); const key = (cx, cz) => cx * 4096 + cz;
     for (const o of solids) { const cx = Math.floor((o.x + HALF) / CELL), cz = Math.floor((o.z + HALF) / CELL), k = key(cx, cz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o); }
     const spawns = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, x = SPAWN.x + Math.cos(a) * 4.5, z = SPAWN.z + Math.sin(a) * 4.5; spawns.push({ x, z }); }
-    return { seed: SEED, size: SIZE, half: HALF, limit: LIMIT, trees, rocks, props, grid, key, spawns, spawn: SPAWN };
+    return { seed: SEED, size: SIZE, half: HALF, limit: LIMIT, trees, rocks, props, bushes, flints, fibers, sticks, nodes, grid, key, spawns, spawn: SPAWN };
   }
   function near(world, x, z, fn) {
     const cx = Math.floor((x + HALF) / CELL), cz = Math.floor((z + HALF) / CELL);
@@ -82,6 +100,29 @@
     p.x = Math.max(-LIMIT, Math.min(LIMIT, p.x)); p.z = Math.max(-LIMIT, Math.min(LIMIT, p.z));
     near(world, p.x, p.z, (o) => { const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), m = o.r + rad; if (d < m && d > 1e-6) { p.x = o.x + dx / d * m; p.z = o.z + dz / d * m; } else if (d <= 1e-6) p.x = o.x + m; });
     return p;
+  }
+  // ---------- 建てたもの (当たり判定の円をマス目に足す・消す) ----------
+  // 形: たき火 1 つの円・小屋 1 つの大きな円・柵は長さ 3m の向きにそって 3 つの円
+  const SHAPES = { campfire: [[0, 0, 0.8]], lean_to: [[0, 0, 1.6]], fence: [[-1.1, 0, 0.32], [0, 0, 0.32], [1.1, 0, 0.32]] };
+  function circlesOf(kind, x, z, rot) { const c = Math.cos(rot), s = Math.sin(rot); return (SHAPES[kind] || []).map(([dx, dz, r]) => ({ x: x + dx * c + dz * s, z: z - dx * s + dz * c, r })); }
+  function addSolid(world, b) {
+    const list = circlesOf(b.kind, b.x, b.z, b.rot).map((o) => ({ ...o, bid: b.id }));
+    for (const o of list) { const cx = Math.floor((o.x + HALF) / CELL), cz = Math.floor((o.z + HALF) / CELL), k = world.key(cx, cz); if (!world.grid.has(k)) world.grid.set(k, []); world.grid.get(k).push(o); }
+  }
+  function removeSolid(world, b) {
+    for (const o of circlesOf(b.kind, b.x, b.z, b.rot)) { const cx = Math.floor((o.x + HALF) / CELL), cz = Math.floor((o.z + HALF) / CELL), k = world.key(cx, cz), l = world.grid.get(k); if (l) world.grid.set(k, l.filter((q) => q.bid !== b.id)); }
+  }
+  // 建てられるか (サーバーとブラウザで同じ判定): 川・急な坂・集落の広場・ほかのもの (木・岩・建物) に重ならない
+  function canPlace(world, kind, x, z, rot) {
+    if (!SHAPES[kind]) return '建てられないものです';
+    for (const c of circlesOf(kind, x, z, rot)) {
+      if (Math.abs(c.x) > LIMIT - 4 || Math.abs(c.z) > LIMIT - 4) return '世界の外です';
+      if (heightAt(c.x, c.z) < 0.35 || riverDist(c.x, c.z) < RIVER_W + 1.5) return '水のそばには建てられません';
+      if (slope(c.x, c.z) > 0.45) return '坂が急すぎます';
+      if (Math.hypot(c.x - SPAWN.x, c.z - SPAWN.z) < 12 + c.r) return '集落の広場には建てられません';
+      let hit = false; near(world, c.x, c.z, (o) => { if (Math.hypot(o.x - c.x, o.z - c.z) < o.r + c.r + 0.15) hit = true; }); if (hit) return 'ほかのものと重なっています';
+    }
+    return null;
   }
   // 地面の高さ (水の中は水底)。カメラのめりこみ防止のレイ
   function groundAt(world, x, z) { return heightAt(x, z); }
@@ -113,6 +154,6 @@
   // 歩く速さ (大人 4.2・走る 7。子どもは少し遅い。水の中は 55%)
   function speedOf(age, run, inWater) { const k = 0.82 + Math.min(1, Math.max(0, (age - 6) / 10)) * 0.18; return (run ? 7 : 4.2) * k * (inWater ? 0.55 : 1); }
 
-  return { SEED, SIZE, HALF, LIMIT, SPAWN, RIVER_W, heightAt, groundKind, slope, riverZ, riverDist, forest, rockiness, waterDepth, build, near, collide, groundAt, rayGround,
+  return { SEED, SIZE, HALF, LIMIT, SPAWN, RIVER_W, SHAPES, circlesOf, addSolid, removeSolid, canPlace, heightAt, groundKind, slope, riverZ, riverDist, forest, rockiness, waterDepth, build, near, collide, groundAt, rayGround,
     EPOCH, SPEED, DAY, WEEK, YEAR, SEASONS, gameNow, clock, sunAt, ageOf, bodyScale, speedOf, fbm, hash };
 });
