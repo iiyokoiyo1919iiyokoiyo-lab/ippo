@@ -242,7 +242,7 @@ const ageText = (a) => `${Math.floor(a)} 歳`;
 function renderWho() {
   if (!myChar) return; const el = $('#who'); el.hidden = false; el.textContent = '';
   const age = W.ageOf(myChar.bornGame, sNow());
-  el.append(E('b', null, myChar.name), E('div', null, `${ageText(age)} · ${myChar.sex === 'f' ? '女' : '男'} · 第 ${myChar.generation} 世代`));
+  el.append(E('b', null, myChar.name), E('div', null, `${ageText(age)} · ${myChar.sex === 'f' ? '女' : '男'} · 第 ${myChar.generation} 世代 · 💰 ${stats.money ?? 0} 貝`));
   const bar = E('div', 'bar'), i = E('i'); i.style.width = Math.max(0, Math.min(100, myChar.health)) + '%'; bar.append(i); el.append(E('div', null, `体力 ${Math.round(myChar.health)}`), bar);
   { const b2 = E('div', 'bar'), i2 = E('i'); i2.style.width = Math.max(0, Math.min(100, stats.satiety)) + '%'; i2.style.background = 'linear-gradient(90deg,#5c940d,#94d82d)'; b2.append(i2); el.append(E('div', null, `満腹度 ${Math.round(stats.satiety)} · 荷物 ${stats.w.toFixed(1)}/${stats.cap.toFixed(0)}kg`), b2); }
 }
@@ -258,7 +258,7 @@ function renderClock(ck) {
 function addPlayer(p) {
   if (p.sid === you) return;
   if (others.has(p.sid)) return;
-  const m = makePerson({ ...p, age: W.ageOf(p.bornGame, sNow()) }); others.set(p.sid, Object.assign(m, { tx: 0, ty: 0, tz: 0, tyaw: 0, anim: 0, seen: false, bornGame: p.bornGame }));
+  const m = makePerson({ ...p, age: W.ageOf(p.bornGame, sNow()) }); others.set(p.sid, Object.assign(m, { tx: 0, ty: 0, tz: 0, tyaw: 0, anim: 0, seen: false, bornGame: p.bornGame, name: p.name }));
 }
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/cv`);
@@ -405,12 +405,19 @@ function doAct() {
 }
 function doUnbuild() { if (!target?.build || ws?.readyState !== 1) return; if (!confirm(`${DATA.BUILDS[target.build.b.kind].name}をこわしますか？ (材料が半分もどります)`)) return; ws.send(JSON.stringify({ t: 'unbuild', id: target.build.b.id })); }
 // 持ち物の画面
-function openInv() { uiOpen = true; if (document.pointerLockElement) document.exitPointerLock(); renderInv(); $('#inv').hidden = false; }
+function openInv() { if (invTab === 'market') sendWs({ t: 'market' }); uiOpen = true; if (document.pointerLockElement) document.exitPointerLock(); renderInv(); $('#inv').hidden = false; }
 function closeInv() { uiOpen = false; $('#inv').hidden = true; if (playing && !isTouch) canvas.requestPointerLock?.(); }
 const useText = (use) => Object.entries(use).map(([k, n]) => `${I[k].name}×${n}`).join('・');
 function renderInv() {
   const box = $('#inv'); box.textContent = '';
-  const h = E('h2', null, '持ち物'), x = E('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.onclick = closeInv; h.append(x); box.append(h);
+  const TABS = { bag: '持ち物', market: '市場', land: '土地', trade: '取引' };
+  const h = E('h2', null, TABS[invTab]), x = E('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.onclick = closeInv; h.append(x); box.append(h);
+  const tabs = E('div', 'opts'); tabs.style.marginBottom = '8px';
+  for (const [k, v] of Object.entries(TABS)) { const b = E('button', invTab === k ? 'on' : '', v); b.type = 'button'; b.onclick = () => { invTab = k; if (k === 'market') sendWs({ t: 'market' }); renderInv(); }; tabs.append(b); }
+  box.append(tabs);
+  if (invTab === 'market') return renderMarket(box);
+  if (invTab === 'land') return renderLand(box);
+  if (invTab === 'trade') return renderTrade(box);
   const full = stats.w >= stats.cap - 0.01, wb = E('div', 'wbar' + (full ? ' full' : '')), wi = E('i'); wi.style.width = Math.min(100, stats.w / stats.cap * 100) + '%'; wb.append(wi);
   box.append(E('div', null, `重さ ${stats.w.toFixed(1)} / ${stats.cap.toFixed(1)} kg${full ? ' (いっぱい)' : ''}`), wb, E('div', null, `満腹度 ${Math.round(stats.satiety)} · 体力 ${Math.round(stats.health)}`));
   const keys = Object.keys(stats.inv).filter((k) => stats.inv[k] > 0 && I[k]);
@@ -446,7 +453,7 @@ function cancelPlace() { if (placing) { scene.remove(placing.g); placing = null;
 function updatePlace() {
   if (!placing) return; const d = placing.kind === 'lean_to' ? 3.6 : 2.6, x = me.x - Math.sin(me.yaw) * d, z = me.z - Math.cos(me.yaw) * d, rot = me.yaw + placing.rot;
   placing.x = x; placing.z = z; placing.r = rot; placing.g.position.set(x, W.heightAt(x, z), z); placing.g.rotation.y = rot;
-  const why = W.canPlace(world, placing.kind, x, z, rot) || (Object.entries(DATA.BUILDS[placing.kind].use).every(([k, n]) => (stats.inv[k] || 0) >= n) ? null : '材料が足りません');
+  const why = W.canPlace(world, placing.kind, x, z, rot, ownerOf) || (Object.entries(DATA.BUILDS[placing.kind].use).every(([k, n]) => (stats.inv[k] || 0) >= n) ? null : '材料が足りません');
   if (placing.ok !== !why || placing.why !== why) { placing.ok = !why; placing.why = why; placing.g.traverse((o) => { if (o.isMesh) o.material = why ? ghostNg : ghostOk; }); const m = $('#placemsg'); m.textContent = why || `${DATA.BUILDS[placing.kind].name}をここに建てる${isTouch ? '' : ' (クリック / E · R で回す · Esc でやめる)'}`; m.className = why ? 'ng' : ''; }
 }
 function confirmPlace() { if (!placing) return; if (!placing.ok) return toast(placing.why || '置けません', true); ws?.send(JSON.stringify({ t: 'build', kind: placing.kind, x: +placing.x.toFixed(2), z: +placing.z.toFixed(2), rot: +placing.r.toFixed(3) })); cancelPlace(); }
@@ -463,13 +470,109 @@ addEventListener('keydown', (e) => {
 });
 canvas.addEventListener('click', () => { if (placing && document.pointerLockElement === canvas) confirmPlace(); });
 // サーバーからの知らせ (M3)
+// ---------- M4: お金・土地・市場・直接の取引 ----------
+const EC = DATA.ECON, plots = new Map(), plotLines = new Map(); // key → { name, mine }
+let invTab = 'bag', market = null, pendingOffer = null, myOffer = null;
+const pk = (px, pz) => px * 64 + pz;
+const ownerOf = (px, pz) => { const o = plots.get(pk(px, pz)); return !o ? null : o.mine ? 'mine' : 'other'; };
+const lineMat = { mine: new THREE.LineBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.85 }), other: new THREE.LineBasicMaterial({ color: '#e9ecef', transparent: true, opacity: 0.5 }) };
+function drawPlot(px, pz) {
+  const k = pk(px, pz), old = plotLines.get(k); if (old) { scene.remove(old); old.geometry.dispose(); plotLines.delete(k); }
+  const o = plots.get(k); if (!o) return;
+  const c = W.plotCenter(px, pz), h = W.PLOT / 2 - 0.15, pts = [];
+  const edge = (x0, z0, x1, z1) => { for (let t = 0; t <= 1.0001; t += 1 / 8) { const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; pts.push(new THREE.Vector3(x, Math.max(W.heightAt(x, z), 0) + 0.12, z)); } };
+  edge(c.x - h, c.z - h, c.x + h, c.z - h); edge(c.x + h, c.z - h, c.x + h, c.z + h); edge(c.x + h, c.z + h, c.x - h, c.z + h); edge(c.x - h, c.z + h, c.x - h, c.z - h);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), o.mine ? lineMat.mine : lineMat.other); scene.add(line); plotLines.set(k, line);
+}
+function setPlot(px, pz, name, mine) { const k = pk(px, pz); if (name) plots.set(k, { name, mine: !!mine }); else plots.delete(k); drawPlot(px, pz); lastWhere = ''; }
+function plotHere() { const [px, pz] = W.plotOf(me.x, me.z), why = W.plotBuyable(px, pz), o = plots.get(pk(px, pz)); return { px, pz, why, o, price: W.plotPrice(px, pz) }; }
+function plotText() { const P = plotHere(); return P.o ? (P.o.mine ? '🟨 自分の土地' : `⬜ ${P.o.name}の土地`) : P.why ? '' : `空き地 ${P.price} ${EC.unit}`; }
+const nearMarketMe = () => Math.hypot(me.x - W.SPAWN.x, me.z - W.SPAWN.z) <= EC.marketReach;
+const sendWs = (o) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
+function btn(text, fn, dis) { const b = E('button', null, text); b.type = 'button'; b.disabled = !!dis; b.onclick = fn; return b; }
+function numInput(v, min, max) { const i = document.createElement('input'); i.type = 'number'; i.min = min; i.max = max; i.value = v; i.inputMode = 'numeric'; i.style.cssText = 'width:64px;font:inherit;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff'; return i; }
+function itemSelect(onlyMine) { const s = document.createElement('select'); s.style.cssText = 'font:inherit;padding:4px;border-radius:6px;max-width:140px'; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '(なし)'; s.append(o0); for (const k of Object.keys(I)) { if (onlyMine && !(stats.inv[k] > 0)) continue; const o = document.createElement('option'); o.value = k; o.textContent = `${I[k].icon} ${I[k].name}${onlyMine ? ` (${stats.inv[k]})` : ''}`; s.append(o); } return s; }
+function renderMarket(box) {
+  box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit} · 蔵のお金 ${stats.bank ?? '?'} ${EC.unit}`));
+  if (!nearMarketMe()) box.append(E('p', 'empty', '蔵と市場は、集落のたき火の近くで使えます'));
+  if (!market) { box.append(E('p', 'empty', 'よみこみ中…')); return; }
+  box.append(E('h3', null, `蔵に売る (今日はあと ${Math.max(0, EC.sellDaily - (market.sold || 0))} ${EC.unit})`));
+  const sellable = Object.keys(EC.sell).filter((k) => stats.inv[k] > 0);
+  if (!sellable.length) box.append(E('div', 'empty', '蔵が買う物を持っていません'));
+  for (const k of sellable) { const r = E('div', 'it'); r.append(E('span', 'ic', I[k].icon), E('span', 'nm', `${I[k].name} ×${stats.inv[k]}`), E('span', 'ct', `${EC.sell[k]} ${EC.unit}`)); r.append(btn('1 つ売る', () => sendWs({ t: 'sell', item: k, n: 1 }), !nearMarketMe()), btn('全部', () => sendWs({ t: 'sell', item: k, n: stats.inv[k] }), !nearMarketMe())); box.append(r); }
+  box.append(E('h3', null, '市場 (みんなの出品)'));
+  if (!market.list.length) box.append(E('div', 'empty', 'いまは出品がありません'));
+  for (const l of market.list) {
+    const r = E('div', 'it'); r.append(E('span', 'ic', I[l.item]?.icon || '?'), E('span', 'nm', `${I[l.item]?.name || l.item} ×${l.count} · ${l.mine ? 'あなた' : l.seller}`), E('span', 'ct', `${l.price} ${EC.unit}`));
+    if (l.mine) r.append(btn('取り消す', () => sendWs({ t: 'unlist', id: l.id })));
+    else { const n = numInput(1, 1, l.count); r.append(n, btn('買う', () => sendWs({ t: 'buy', id: l.id, n: Math.max(1, Math.min(l.count, parseInt(n.value, 10) || 1)) }), !nearMarketMe() || (stats.money ?? 0) < l.price)); }
+    box.append(r);
+  }
+  box.append(E('h3', null, '出品する (品物は市場が預かる)'));
+  const f = E('div', 'it'), sel = itemSelect(true), n = numInput(1, 1, EC.countMax), pr = numInput(5, 1, EC.priceMax);
+  f.append(sel, E('span', null, '数'), n, E('span', null, '1 つ'), pr, btn('出品', () => { if (!sel.value) return toast('品物をえらんでください', true); sendWs({ t: 'list', item: sel.value, n: parseInt(n.value, 10) || 0, price: parseInt(pr.value, 10) || 0 }); }, !nearMarketMe()));
+  f.style.flexWrap = 'wrap'; box.append(f);
+}
+function renderLand(box) {
+  const P = plotHere(); box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit}`), E('h3', null, 'いま立っている土地'));
+  const r = E('div', 'rc'), d = E('div');
+  if (P.why) d.append(E('b', null, P.why));
+  else if (P.o) d.append(E('b', null, P.o.mine ? '自分の土地' : `${P.o.name}の土地`), E('small', null, P.o.mine ? `蔵に返すと ${Math.floor(P.price * EC.plotRefund)} ${EC.unit}もどります` : 'ほかの人の土地には建てられません'));
+  else d.append(E('b', null, `空き地 · ${P.price} ${EC.unit}`), E('small', null, `16m 四方。買うと、ほかの人はここに建てられません (1 人 ${EC.plotMax} 区画まで)`));
+  r.append(d);
+  if (!P.why && !P.o) r.append(btn('買う', () => sendWs({ t: 'plotbuy', px: P.px, pz: P.pz }), (stats.money ?? 0) < P.price));
+  if (P.o?.mine) r.append(btn('蔵に返す', () => { if (confirm('この土地を蔵に返しますか？')) sendWs({ t: 'plotsell', px: P.px, pz: P.pz }); }));
+  box.append(r, E('h3', null, '持っている土地'));
+  const mine = [...plots.entries()].filter(([, o]) => o.mine);
+  if (!mine.length) box.append(E('div', 'empty', 'まだありません')); for (const [k] of mine) { const px = Math.floor(k / 64), pz = k % 64, c = W.plotCenter(px, pz); box.append(E('div', 'it', `🟨 (${Math.round(c.x)}, ${Math.round(c.z)}) あたり · 集落から ${Math.round(Math.hypot(c.x - W.SPAWN.x, c.z - W.SPAWN.z))}m`)); }
+}
+function renderTrade(box) {
+  box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit}`));
+  if (myOffer) { box.append(E('h3', null, '返事を待っています')); const r = E('div', 'rc'); r.append(E('div', null, `${myOffer.name} に申しこみ中`), btn('取り消す', () => sendWs({ t: 'withdraw', id: myOffer.id }))); box.append(r); return; }
+  box.append(E('h3', null, `近くの人 (${EC.tradeReach}m いない)`));
+  const near = [...others.entries()].filter(([, o]) => Math.hypot(o.g.position.x - me.x, o.g.position.z - me.z) <= EC.tradeReach);
+  if (!near.length) { box.append(E('div', 'empty', '取引したい人に近づいてください')); return; }
+  for (const [sid, o] of near) {
+    const card = E('div', 'rc'), d = E('div'); d.append(E('b', null, o.name || '?'));
+    const gm = numInput(0, 0, 1e6), gi = itemSelect(true), gn = numInput(1, 1, EC.countMax), wm = numInput(0, 0, 1e6), wi = itemSelect(false), wn = numInput(1, 1, EC.countMax), gp = document.createElement('select');
+    gp.style.cssText = 'font:inherit;padding:4px;border-radius:6px'; { const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '(土地なし)'; gp.append(o0); for (const [k, v] of plots) if (v.mine) { const op = document.createElement('option'); op.value = k; const c = W.plotCenter(Math.floor(k / 64), k % 64); op.textContent = `土地 (${Math.round(c.x)}, ${Math.round(c.z)})`; gp.append(op); } }
+    const row = (label, ...els) => { const x = E('div'); x.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px'; x.append(E('small', null, label), ...els); return x; };
+    d.append(row('出す', gm, E('span', null, EC.unit), gi, gn, gp), row('ほしい', wm, E('span', null, EC.unit), wi, wn));
+    card.append(d, btn('申しこむ', () => {
+      const give = { money: parseInt(gm.value, 10) || 0, items: gi.value ? { [gi.value]: parseInt(gn.value, 10) || 0 } : {} }, want = { money: parseInt(wm.value, 10) || 0, items: wi.value ? { [wi.value]: parseInt(wn.value, 10) || 0 } : {} };
+      if (gp.value) give.plot = [Math.floor(gp.value / 64), gp.value % 64];
+      myOffer = { id: null, name: o.name }; sendWs({ t: 'offer', to: sid, give, want });
+    }));
+    box.append(card);
+  }
+}
+const dealText = (x) => { const parts = []; if (x.money) parts.push(`${x.money} ${EC.unit}`); for (const [k, n] of Object.entries(x.items || {})) parts.push(`${I[k]?.name || k}×${n}`); if (x.plot) { const c = W.plotCenter(x.plot[0], x.plot[1]); parts.push(`土地 (${Math.round(c.x)}, ${Math.round(c.z)})`); } return parts.join('・') || 'なし'; };
+function showOffer(m) {
+  pendingOffer = m; $('#offer')?.remove(); if (document.pointerLockElement) document.exitPointerLock(); uiOpen = true;
+  const box = E('div'); box.id = 'offer'; box.className = 'panel'; box.style.cssText = 'position:fixed;z-index:45;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,92vw)';
+  box.append(E('b', null, `${m.name} から取引の申しこみ`), E('div', null, `相手が出す: ${dealText(m.give)}`), E('div', null, `あなたが出す: ${dealText(m.want)}`));
+  const r = E('div'); r.style.cssText = 'display:flex;gap:8px;margin-top:10px;justify-content:flex-end';
+  const end = () => { box.remove(); pendingOffer = null; uiOpen = !$('#inv').hidden; if (!uiOpen && playing && !isTouch) canvas.requestPointerLock?.(); };
+  r.append(btn('断る', () => { sendWs({ t: 'answer', id: m.id, ok: false }); end(); }), btn('受ける', () => { sendWs({ t: 'answer', id: m.id, ok: true }); end(); }));
+  box.append(r); document.body.append(box); setTimeout(() => { if (pendingOffer === m) end(); }, m.ttl || 120000);
+}
+function onM4(m) {
+  if (m.t === 'econ') { stats.money = m.money; stats.bank = m.bank; if (m.plots) { for (const k of [...plots.keys()]) { plots.delete(k); drawPlot(Math.floor(k / 64), k % 64); } for (const [px, pz, name, mine] of m.plots) setPlot(px, pz, name, mine); } renderWho(); if (uiOpen && !$('#inv').hidden) renderInv(); return true; }
+  if (m.t === 'market') { market = m; stats.money = m.money; stats.bank = m.bank; if (!$('#inv').hidden) renderInv(); return true; }
+  if (m.t === 'plot') { setPlot(m.px, m.pz, m.name, m.mine); if (!$('#inv').hidden) renderInv(); return true; }
+  if (m.t === 'offer') { showOffer(m); return true; }
+  if (m.t === 'note') { toast(m.text); if (myOffer && m.offerId) { myOffer.id = m.offerId; if (!$('#inv').hidden) renderInv(); } return true; }
+  if (m.t === 'tradeend') { toast(m.text, !m.ok); if (myOffer) myOffer = null; if (!$('#inv').hidden) renderInv(); return true; }
+  return false;
+}
 function onM3(m) {
+  if (onM4(m)) return true;
   if (m.t === 'me') { Object.assign(stats, { inv: m.inv || {}, satiety: m.satiety, health: m.health, cap: m.cap, w: m.w }); if (myChar) { myChar.health = m.health; myChar.satiety = m.satiety; } renderWho(); if (uiOpen) renderInv();
     if (m.got) toast(`${I[m.got.item].icon} ${I[m.got.item].name} ${m.got.made ? 'を作った' : '+' + m.got.n}`); if (m.ate) toast(`${I[m.ate].icon} ${I[m.ate].name}を食べた (満腹度 ${Math.round(m.satiety)})`); return true; }
   if (m.t === 'node') { setNode(m.id, m.left); const o = others.get(m.by); if (o) o.actT = 0.6; return true; }
   if (m.t === 'build') { addBuild(m.b); if (m.by === you) toast(`${DATA.BUILDS[m.b.kind].name}を建てた`); return true; }
   if (m.t === 'unbuild') { removeBuild(m.id); return true; }
-  if (m.t === 'err') { toast(m.text, true); return true; }
+  if (m.t === 'err') { toast(m.text, true); if (myOffer && !myOffer.id) { myOffer = null; if (!$('#inv').hidden) renderInv(); } return true; }
   return false;
 }
 function onWelcomeM3(m) {
@@ -507,7 +610,7 @@ function frame() {
     const g = W.heightAt(me.x, me.z); if (me.y <= g) { me.y = g; me.vy = 0; me.onGround = true; } else if (me.y > g + 0.4 || me.vy > 0) me.onGround = false; else { me.y = g; me.onGround = true; }
     me.anim = L > 0.1 ? (wet ? 3 : run ? 2 : 1) : 0;
     if (now - lastSend > 70 && ws?.readyState === 1) { lastSend = now; ws.send(JSON.stringify({ t: 'pos', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), yaw: +me.yaw.toFixed(3), a: me.anim })); }
-    const wn = whereName(me.x, me.z); if (wn !== lastWhere) { lastWhere = wn; $('#where').textContent = '📍 ' + wn; }
+    const wn = whereName(me.x, me.z) + (plotText() ? ' · ' + plotText() : ''); if (wn !== lastWhere) { lastWhere = wn; $('#where').textContent = '📍 ' + wn; }
   } else me.anim = 0;
   if (myModel) { setAge(myModel, age); myModel.g.position.set(me.x, me.y, me.z); myModel.g.rotation.y = me.yaw; animPerson(myModel, dt, me.anim, now); }
   if (preview) { preview.g.rotation.y += dt * 0.5; animPerson(preview, dt, 0, now); }

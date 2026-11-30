@@ -59,6 +59,36 @@ CREATE INDEX IF NOT EXISTS civ_builds_alive ON civ_builds(removed_at);
 CREATE TABLE IF NOT EXISTS civ_log (id INTEGER PRIMARY KEY AUTOINCREMENT, char_id INTEGER, kind TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS civ_log_char ON civ_log(char_id, id);
 `;
+const MIGRATION_M4 = `
+ALTER TABLE civ_chars ADD COLUMN money INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS civ_bank (id INTEGER PRIMARY KEY CHECK (id = 1), money INTEGER NOT NULL CHECK (money >= 0));
+CREATE TABLE IF NOT EXISTS civ_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL,
+  from_kind TEXT NOT NULL, from_id INTEGER NOT NULL, to_kind TEXT NOT NULL, to_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0), item TEXT, count INTEGER, ref TEXT
+);
+CREATE INDEX IF NOT EXISTS civ_ledger_to ON civ_ledger(to_kind, to_id, kind, at);
+CREATE TABLE IF NOT EXISTS civ_plots (
+  px INTEGER NOT NULL, pz INTEGER NOT NULL,
+  char_id INTEGER NOT NULL REFERENCES civ_chars(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  bought_at INTEGER NOT NULL, price INTEGER NOT NULL,
+  PRIMARY KEY (px, pz)
+);
+CREATE INDEX IF NOT EXISTS civ_plots_char ON civ_plots(char_id);
+CREATE TABLE IF NOT EXISTS civ_listings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  seller_char INTEGER NOT NULL REFERENCES civ_chars(id) ON DELETE CASCADE,
+  seller_user INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  item TEXT NOT NULL, count INTEGER NOT NULL CHECK (count >= 0), price INTEGER NOT NULL CHECK (price > 0),
+  state TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS civ_listings_open ON civ_listings(state, item, price);
+CREATE TABLE IF NOT EXISTS civ_trades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, from_char INTEGER NOT NULL, to_char INTEGER NOT NULL,
+  give TEXT NOT NULL, want TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER
+);
+`;
 // 見た目の選択肢 (数はブラウザの絵と合わせる)
 const LOOK = { skin: 6, hair: 5, hairColor: 6, cloth: 4 };
 const START_AGE = 6;
@@ -67,6 +97,7 @@ module.exports = function install(app, ctx) {
   const { db, requireAuth, rateLimit } = ctx;
   db.migrate('2026-11-30-civ', MIGRATION);
   db.migrate('2026-12-01-civ-m3', MIGRATION_M3);
+  db.migrate('2026-12-02-civ-m4', MIGRATION_M4);
   const world = W.build();
   const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
   // 建てたもの: 起動時に読みこんで当たり判定に足す
@@ -166,6 +197,8 @@ module.exports = function install(app, ctx) {
     if (W.clock(now0).season === 3) for (const n of world.bushes) nodes.push([n.id, 0]);
     send(p, { t: 'welcome', you: p.sid, now: now0, me: { x: p.x, y: p.y, z: p.z, yaw: p.yaw }, char: charOut(c), players: [...players.values()].map(pub), admin: isAdmin(user), nodes, builds: [...builds.values()].map((b) => ({ ...buildOut(b), mine: b.user_id === user.id })) });
     send(p, meMsg(p, now0));
+    if (!qGift.get(c.id)) { try { tx(() => { if (qBank.get().money >= E.birthGift) money(p, E.birthGift, 'gift', ['bank'], null, null, null, now0); }); } catch {} } // 生まれたときに蔵から少しもらう (1 回だけ)
+    send(p, { ...econMsg(p), plots: plotList(p) });
     all({ t: 'join', p: pub(p) });
     ws.on('message', (raw) => {
       const now = Date.now(); if (now - p.msgWin > 1000) { p.msgWin = now; p.msgs = 0; } if (++p.msgs > 40) return;
@@ -173,6 +206,7 @@ module.exports = function install(app, ctx) {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'ping') return send(p, { t: 'pong', now, id: Number(m.id) || 0 });
       if (m.t === 'act' || m.t === 'craft' || m.t === 'eat' || m.t === 'build' || m.t === 'unbuild') return handle(p, m, now);
+      if (['market', 'sell', 'list', 'unlist', 'buy', 'plotbuy', 'plotsell', 'offer', 'answer', 'withdraw'].includes(m.t)) return handle4(p, m, now);
       if (m.t !== 'pos') return;
       const nx = Number(m.x), ny = Number(m.y), nz = Number(m.z), yaw = Number(m.yaw);
       if (![nx, ny, nz, yaw].every(Number.isFinite)) return;
@@ -216,7 +250,7 @@ module.exports = function install(app, ctx) {
         const bd = Object.hasOwn(D.BUILDS, m.kind) ? D.BUILDS[m.kind] : null; if (!bd) return fail(p, '建てられないものです');
         const x = Number(m.x), z = Number(m.z), rot = Number(m.rot); if (![x, z, rot].every(Number.isFinite)) return;
         if (Math.hypot(x - p.x, z - p.z) > D.BUILD_REACH) return fail(p, 'もっと近くに建ててください');
-        const why = W.canPlace(world, m.kind, x, z, rot); if (why) return fail(p, why);
+        const why = W.canPlace(world, m.kind, x, z, rot, ownerFor(p)); if (why) return fail(p, why);
         if ([...builds.values()].filter((b) => b.user_id === p.uid).length >= D.BUILD_MAX) return fail(p, `建てられるのは ${D.BUILD_MAX} こまでです`);
         if (bd.need && !p.inv[bd.need]) return fail(p, `${I[bd.need].name}が必要です`);
         if (!has(p, bd.use)) return fail(p, '材料が足りません');
@@ -234,6 +268,152 @@ module.exports = function install(app, ctx) {
       }
     } catch (e) { if (e.message === 'lack' || e.message === 'gone') { p.inv = loadInv(p.c.id); return fail(p, 'できませんでした'); } throw e; }
   }
+  // ---------- M4: お金・土地・市場・直接の取引 ----------
+  // お金の総量は 蔵 (civ_bank) + 生きているキャラの所持金 で一定。動きはすべて civ_ledger に残す
+  const E = D.ECON;
+  const qBank = db.prepare('SELECT money FROM civ_bank WHERE id = 1');
+  const qBankAdd = db.prepare('UPDATE civ_bank SET money = money + ? WHERE id = 1 AND money + ? >= 0');
+  const qMoneyAdd = db.prepare('UPDATE civ_chars SET money = money + ? WHERE id = ? AND money + ? >= 0');
+  const qLedger = db.prepare('INSERT INTO civ_ledger (at, kind, from_kind, from_id, to_kind, to_id, amount, item, count, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const qGift = db.prepare("SELECT 1 FROM civ_ledger WHERE kind = 'gift' AND to_id = ? LIMIT 1");
+  const qSoldToday = db.prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM civ_ledger WHERE kind = 'sell' AND to_kind = 'char' AND to_id = ? AND at >= ?");
+  const qPlots = db.prepare('SELECT p.px, p.pz, p.char_id, c.name FROM civ_plots p JOIN civ_chars c ON c.id = p.char_id');
+  const qPlot = db.prepare('SELECT * FROM civ_plots WHERE px = ? AND pz = ?');
+  const qPlotIns = db.prepare('INSERT INTO civ_plots (px, pz, char_id, user_id, bought_at, price) VALUES (?, ?, ?, ?, ?, ?)');
+  const qPlotDel = db.prepare('DELETE FROM civ_plots WHERE px = ? AND pz = ? AND char_id = ?');
+  const qPlotMove = db.prepare('UPDATE civ_plots SET char_id = ?, user_id = ? WHERE px = ? AND pz = ? AND char_id = ?');
+  const qPlotCount = db.prepare('SELECT COUNT(*) AS n FROM civ_plots WHERE char_id = ?');
+  const qListOpen = db.prepare("SELECT l.*, c.name AS seller FROM civ_listings l JOIN civ_chars c ON c.id = l.seller_char WHERE l.state = 'open' ORDER BY l.item, l.price, l.id LIMIT 200");
+  const qListGet = db.prepare("SELECT * FROM civ_listings WHERE id = ? AND state = 'open'");
+  const qListIns = db.prepare("INSERT INTO civ_listings (seller_char, seller_user, item, count, price, state, created_at) VALUES (?, ?, ?, ?, ?, 'open', ?)");
+  const qListTake = db.prepare("UPDATE civ_listings SET count = count - ?, state = CASE WHEN count - ? = 0 THEN 'sold' ELSE 'open' END, done_at = CASE WHEN count - ? = 0 THEN ? ELSE done_at END WHERE id = ? AND state = 'open' AND count >= ?");
+  const qListCancel = db.prepare("UPDATE civ_listings SET state = 'cancel', done_at = ? WHERE id = ? AND state = 'open' AND seller_char = ?");
+  const qListMine = db.prepare("SELECT COUNT(*) AS n FROM civ_listings WHERE seller_char = ? AND state = 'open'");
+  const qTradeIns = db.prepare("INSERT INTO civ_trades (from_char, to_char, give, want, state, created_at) VALUES (?, ?, ?, ?, 'pending', ?)");
+  const qTradeEnd = db.prepare("UPDATE civ_trades SET state = ?, done_at = ? WHERE id = ? AND state = 'pending'");
+  if (!qBank.get()) db.prepare('INSERT INTO civ_bank (id, money) VALUES (1, ?)').run(E.bankStart);
+  // 土地の持ち主 (メモリにも持つ: 建てられるかの判定に使う)
+  const plots = new Map(); const pkey = (px, pz) => px * 64 + pz;
+  for (const r of qPlots.all()) plots.set(pkey(r.px, r.pz), { px: r.px, pz: r.pz, char: r.char_id, name: r.name });
+  const ownerFor = (p) => (px, pz) => { const o = plots.get(pkey(px, pz)); return !o ? null : o.char === p.c.id ? 'mine' : 'other'; };
+  const plotList = (p) => [...plots.values()].map((o) => [o.px, o.pz, o.name, o.char === p.c.id ? 1 : 0]);
+  const nearMarket = (p) => Math.hypot(p.x - W.SPAWN.x, p.z - W.SPAWN.z) <= E.marketReach;
+  const jstDayStart = (t) => { const d = new Date(t + 9 * 3600_000); d.setUTCHours(0, 0, 0, 0); return d.getTime() - 9 * 3600_000; };
+  function money(p, delta, kind, other, ref, item, count, now) { // other: ['bank'] か ['char', id]。p が受け取るなら delta > 0
+    if (qMoneyAdd.run(delta, p.c.id, delta).changes !== 1) throw new Error('lack');
+    if (other[0] === 'bank') { if (qBankAdd.run(-delta, -delta).changes !== 1) throw new Error('bank'); }
+    else if (qMoneyAdd.run(-delta, other[1], -delta).changes !== 1) throw new Error('lack');
+    p.c.money += delta;
+    const out = delta > 0; qLedger.run(now, kind, out ? other[0] : 'char', out ? other[1] ?? 0 : p.c.id, out ? 'char' : other[0], out ? p.c.id : other[1] ?? 0, Math.abs(delta), item ?? null, count ?? null, ref ?? null);
+  }
+  const econMsg = (p) => ({ t: 'econ', money: p.c.money, bank: qBank.get().money });
+  const cleanItems = (o) => { const out = {}; if (!o || typeof o !== 'object') return out; for (const [k, v] of Object.entries(o)) { const n = Number(v); if (Object.hasOwn(D.ITEMS, k) && Number.isInteger(n) && n > 0 && n <= E.countMax) out[k] = n; } return out; };
+  const cleanMoney = (v) => { const n = Number(v ?? 0); return Number.isInteger(n) && n >= 0 && n <= 1e6 ? n : -1; };
+  const trades = new Map(); // id → { id, from: p, to: p, give, want, at }
+  function handle4(p, m, now) {
+    const I = D.ITEMS, cap = capOf(p, now);
+    try {
+      if (m.t === 'market') return send(p, { t: 'market', list: qListOpen.all().map((l) => ({ id: l.id, item: l.item, count: l.count, price: l.price, seller: l.seller, mine: l.seller_char === p.c.id })), near: nearMarket(p), sold: qSoldToday.get(p.c.id, jstDayStart(now)).s, money: p.c.money, bank: qBank.get().money });
+      if (now - p.lastAct < D.ACT_MS * 0.6) return fail(p, 'ちょっと待って'); p.lastAct = now;
+      if (m.t === 'sell') { // 蔵に売る
+        if (!nearMarket(p)) return fail(p, '集落のたき火の近くで売れます');
+        const it = Object.hasOwn(E.sell, m.item) ? m.item : null, n = Number(m.n); if (!it || !Number.isInteger(n) || n < 1 || n > E.countMax) return fail(p, '売れません');
+        if ((p.inv[it] || 0) < n) return fail(p, '持っていません');
+        const pay = E.sell[it] * n, sold = qSoldToday.get(p.c.id, jstDayStart(now)).s;
+        if (sold + pay > E.sellDaily) return fail(p, `蔵に売れるのは 1 日 ${E.sellDaily} ${E.unit}までです (今日はあと ${Math.max(0, E.sellDaily - sold)} ${E.unit})`);
+        if (qBank.get().money < pay) return fail(p, '蔵にお金がありません');
+        tx(() => { take(p, { [it]: n }); money(p, pay, 'sell', ['bank'], null, it, n, now); });
+        send(p, meMsg(p, now)); send(p, econMsg(p)); return handle4(p, { t: 'market' }, now);
+      }
+      if (m.t === 'list') { // 市場に出品 (品物は預かる)
+        if (!nearMarket(p)) return fail(p, '集落のたき火の近くで出品できます');
+        const it = Object.hasOwn(I, m.item) ? m.item : null, n = Number(m.n), price = Number(m.price);
+        if (!it || !Number.isInteger(n) || n < 1 || n > E.countMax || !Number.isInteger(price) || price < 1 || price > E.priceMax) return fail(p, '数と値段を正しく入れてください');
+        if ((p.inv[it] || 0) < n) return fail(p, '持っていません');
+        if (qListMine.get(p.c.id).n >= E.listMax) return fail(p, `出品は ${E.listMax} こまでです`);
+        tx(() => { take(p, { [it]: n }); qListIns.run(p.c.id, p.uid, it, n, price, now); });
+        send(p, meMsg(p, now)); return handle4(p, { t: 'market' }, now);
+      }
+      if (m.t === 'unlist') {
+        const l = qListGet.get(Number(m.id)); if (!l || l.seller_char !== p.c.id) return fail(p, '取り消せません');
+        tx(() => { if (qListCancel.run(now, l.id, p.c.id).changes !== 1) throw new Error('gone'); give(p, l.item, l.count); });
+        send(p, meMsg(p, now)); return handle4(p, { t: 'market' }, now);
+      }
+      if (m.t === 'buy') { // 市場で買う (売り手がオフラインでもお金は売り手に入る)
+        if (!nearMarket(p)) return fail(p, '集落のたき火の近くで買えます');
+        const l = qListGet.get(Number(m.id)), n = Number(m.n); if (!l) return fail(p, 'もう売り切れました');
+        if (l.seller_char === p.c.id) return fail(p, '自分の品は買えません');
+        if (!Number.isInteger(n) || n < 1 || n > l.count) return fail(p, '数が正しくありません');
+        const cost = l.price * n; if (p.c.money < cost) return fail(p, `${E.unit}が足りません`);
+        if (D.weightOf(p.inv) + I[l.item].w * n > cap + 1e-9) return fail(p, '重くて持てません');
+        tx(() => { if (qListTake.run(n, n, n, now, l.id, n).changes !== 1) throw new Error('gone'); money(p, -cost, 'market', ['char', l.seller_char], l.id, l.item, n, now); give(p, l.item, n); });
+        const seller = [...players.values()].find((q) => q.c.id === l.seller_char); if (seller) { seller.c.money += cost; send(seller, econMsg(seller)); send(seller, { t: 'note', text: `市場で ${I[l.item].name}×${n} が売れた (+${cost} ${E.unit})` }); }
+        send(p, meMsg(p, now)); return handle4(p, { t: 'market' }, now);
+      }
+      if (m.t === 'plotbuy' || m.t === 'plotsell') {
+        const px = Number(m.px), pz = Number(m.pz), why = W.plotBuyable(px, pz); if (why) return fail(p, why);
+        const c = W.plotCenter(px, pz); if (Math.max(Math.abs(c.x - p.x), Math.abs(c.z - p.z)) > W.PLOT / 2 + 4) return fail(p, 'その土地の上に立ってください');
+        const price = W.plotPrice(px, pz), k = pkey(px, pz);
+        if (m.t === 'plotbuy') {
+          if (plots.has(k)) return fail(p, 'もうだれかの土地です');
+          if (qPlotCount.get(p.c.id).n >= E.plotMax) return fail(p, `土地は ${E.plotMax} 区画までです`);
+          if (p.c.money < price) return fail(p, `${E.unit}が足りません (${price} ${E.unit})`);
+          const others = [...builds.values()].some((b) => b.user_id !== p.uid && W.circlesOf(b.kind, b.x, b.z, b.rot).some((q) => { const [a, bz] = W.plotOf(q.x, q.z); return a === px && bz === pz; }));
+          if (others) return fail(p, 'ほかの人の建てたものがある土地は買えません');
+          tx(() => { qPlotIns.run(px, pz, p.c.id, p.uid, now, price); money(p, -price, 'plot', ['bank'], `${px},${pz}`, null, null, now); });
+          plots.set(k, { px, pz, char: p.c.id, name: p.c.name });
+        } else {
+          const o = plots.get(k); if (!o || o.char !== p.c.id) return fail(p, '自分の土地ではありません');
+          const back = Math.floor(price * E.plotRefund);
+          tx(() => { if (qPlotDel.run(px, pz, p.c.id).changes !== 1) throw new Error('gone'); if (back) money(p, back, 'plotback', ['bank'], `${px},${pz}`, null, null, now); });
+          plots.delete(k);
+        }
+        send(p, econMsg(p)); for (const q of players.values()) send(q, { t: 'plot', px, pz, name: plots.get(k)?.name || null, mine: plots.get(k)?.char === q.c.id ? 1 : 0 });
+        return;
+      }
+      if (m.t === 'offer') { // 直接の取引を申しこむ
+        const to = players.get(String(m.to)); if (!to || to === p) return fail(p, '相手がいません');
+        if (Math.hypot(to.x - p.x, to.z - p.z) > E.tradeReach) return fail(p, `相手の ${E.tradeReach}m いないに近づいてください`);
+        const g = { money: cleanMoney(m.give?.money), items: cleanItems(m.give?.items), plot: null }, w = { money: cleanMoney(m.want?.money), items: cleanItems(m.want?.items) };
+        if (g.money < 0 || w.money < 0) return fail(p, 'お金の数が正しくありません');
+        if (Array.isArray(m.give?.plot)) { const [px, pz] = m.give.plot.map(Number), o = plots.get(pkey(px, pz)); if (!o || o.char !== p.c.id) return fail(p, '自分の土地ではありません'); g.plot = [px, pz]; }
+        if (!g.money && !w.money && !Object.keys(g.items).length && !Object.keys(w.items).length && !g.plot) return fail(p, '何を取引するか決めてください');
+        if (p.c.money < g.money || !has(p, g.items)) return fail(p, '出すものが足りません');
+        for (const t of trades.values()) if (t.from === p) return fail(p, '返事を待っている取引があります');
+        const id = Number(qTradeIns.run(p.c.id, to.c.id, JSON.stringify(g), JSON.stringify(w), now).lastInsertRowid);
+        const t = { id, from: p, to, give: g, want: w, at: now }; trades.set(id, t);
+        send(to, { t: 'offer', id, from: p.sid, name: p.c.name, give: g, want: w, ttl: E.tradeTtl }); send(p, { t: 'note', text: `${to.c.name} に取引を申しこみました`, offerId: id });
+        return;
+      }
+      if (m.t === 'answer' || m.t === 'withdraw') {
+        const t = trades.get(Number(m.id)); if (!t || (m.t === 'answer' ? t.to !== p : t.from !== p)) return fail(p, 'その取引はもうありません');
+        trades.delete(t.id);
+        if (m.t === 'withdraw' || !m.ok) { qTradeEnd.run(m.t === 'withdraw' ? 'withdrawn' : 'declined', now, t.id); send(t.from, { t: 'tradeend', id: t.id, ok: false, text: m.t === 'withdraw' ? '取引を取り消しました' : `${t.to.c.name} に断られました` }); send(t.to, { t: 'tradeend', id: t.id, ok: false, text: '取引はなくなりました' }); return; }
+        const A = t.from, B = t.to;
+        if (!players.has(A.sid) || Math.hypot(A.x - B.x, A.z - B.z) > E.tradeReach + 2) { qTradeEnd.run('failed', now, t.id); return fail(p, 'はなれているので取引できません'); }
+        if (A.c.money < t.give.money || !has(A, t.give.items)) { qTradeEnd.run('failed', now, t.id); send(A, { t: 'tradeend', id: t.id, ok: false, text: '出すものが足りなくなったので取引できませんでした' }); return fail(p, '相手の出すものが足りなくなりました'); }
+        if (B.c.money < t.want.money || !has(B, t.want.items)) { qTradeEnd.run('failed', now, t.id); send(A, { t: 'tradeend', id: t.id, ok: false, text: '相手の出すものが足りなかったので取引できませんでした' }); return fail(p, '出すものが足りません'); }
+        const wA = D.weightOf(A.inv) - D.weightOf(t.give.items) + D.weightOf(t.want.items), wB = D.weightOf(B.inv) - D.weightOf(t.want.items) + D.weightOf(t.give.items);
+        if (wA > capOf(A, now) + 1e-9 || wB > capOf(B, now) + 1e-9) { qTradeEnd.run('failed', now, t.id); send(A, { t: 'tradeend', id: t.id, ok: false, text: '重すぎて持てないので取引できませんでした' }); return fail(p, '重すぎて持てないので取引できません'); }
+        tx(() => {
+          if (qTradeEnd.run('done', now, t.id).changes !== 1) throw new Error('gone'); // 1 回だけ
+          if (t.give.money) { money(A, -t.give.money, 'trade', ['char', B.c.id], t.id, null, null, now); B.c.money += t.give.money; }
+          if (t.want.money) { money(B, -t.want.money, 'trade', ['char', A.c.id], t.id, null, null, now); A.c.money += t.want.money; }
+          take(A, t.give.items); for (const [k, n] of Object.entries(t.give.items)) give(B, k, n);
+          take(B, t.want.items); for (const [k, n] of Object.entries(t.want.items)) give(A, k, n);
+          if (t.give.plot) { const [px, pz] = t.give.plot; if (qPlotCount.get(B.c.id).n >= E.plotMax) throw new Error('plotmax'); if (qPlotMove.run(B.c.id, B.uid, px, pz, A.c.id).changes !== 1) throw new Error('gone'); }
+          qLog.run(A.c.id, 'trade', String(t.id), now);
+        });
+        if (t.give.plot) { const [px, pz] = t.give.plot; plots.set(pkey(px, pz), { px, pz, char: B.c.id, name: B.c.name }); for (const q of players.values()) send(q, { t: 'plot', px, pz, name: B.c.name, mine: q === B ? 1 : 0 }); }
+        for (const q of [A, B]) { send(q, meMsg(q, now)); send(q, econMsg(q)); send(q, { t: 'tradeend', id: t.id, ok: true, text: `${(q === A ? B : A).c.name} との取引が成立しました` }); }
+        return;
+      }
+    } catch (e) {
+      if (['lack', 'gone', 'bank', 'plotmax'].includes(e.message)) { p.inv = loadInv(p.c.id); p.c.money = db.prepare('SELECT money FROM civ_chars WHERE id = ?').get(p.c.id).money; send(p, meMsg(p, now)); send(p, econMsg(p)); return fail(p, e.message === 'plotmax' ? `相手の土地が ${E.plotMax} 区画をこえます` : 'できませんでした'); }
+      throw e;
+    }
+  }
+  setInterval(() => { const now = Date.now(); for (const t of trades.values()) if (now - t.at > E.tradeTtl || !players.has(t.from.sid) || !players.has(t.to.sid)) { trades.delete(t.id); qTradeEnd.run('expired', now, t.id); send(t.from, { t: 'tradeend', id: t.id, ok: false, text: '取引の期限が切れました' }); send(t.to, { t: 'tradeend', id: t.id, ok: false, text: '取引の期限が切れました' }); } }, 5000).unref();
   ctx.civUpgrade = (req, socket, head, user) => {
     if (!isTester(user)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, user));

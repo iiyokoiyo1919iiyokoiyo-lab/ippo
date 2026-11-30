@@ -57,5 +57,16 @@
     if (sat > 50) hp = Math.min(100, hp + Math.min(dt, (sat - 50) / (100 / 48)) * 3);
     return { satiety: sat, health: hp };
   }
-  return { ITEMS, NODES, REACH, ACT_MS, RECIPES, BUILDS, BUILD_REACH, BUILD_MAX, REFUND, capacity, weightOf, vitals, GAME_H };
+  // ---------- お金と売り買い (M4) ----------
+  // お金は「貝」。世の中のお金は 集落の蔵 + みんなの所持金 で一定 (作られも消えもしない。動きはすべて帳簿 civ_ledger に残す)
+  const ECON = {
+    unit: '貝', bankStart: 20000, birthGift: 30,               // 蔵のはじめのお金・生まれたときに蔵からもらう分
+    sell: { stick: 1, stone: 1, flint: 2, fiber: 1, berry: 1, log: 6, rope: 4, stone_knife: 6, stone_axe: 15 }, // 蔵が買う値段
+    sellDaily: 80,                                              // 1 人が 1 日 (日本時間) に蔵へ売れる額
+    plotMax: 6, plotRefund: 0.5,                                // 1 人が持てる土地の数・蔵に返すともどる割合
+    marketReach: 18,                                            // 蔵と市場は集落のたき火から 18m いないで使える
+    tradeReach: 6, tradeTtl: 120000,                            // 直接の取引: 6m いない・2 分で取り消し
+    listMax: 8, priceMax: 9999, countMax: 999,
+  };
+  return { ECON, ITEMS, NODES, REACH, ACT_MS, RECIPES, BUILDS, BUILD_REACH, BUILD_MAX, REFUND, capacity, weightOf, vitals, GAME_H };
 });

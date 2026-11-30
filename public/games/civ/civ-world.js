@@ -113,9 +113,10 @@
     for (const o of circlesOf(b.kind, b.x, b.z, b.rot)) { const cx = Math.floor((o.x + HALF) / CELL), cz = Math.floor((o.z + HALF) / CELL), k = world.key(cx, cz), l = world.grid.get(k); if (l) world.grid.set(k, l.filter((q) => q.bid !== b.id)); }
   }
   // 建てられるか (サーバーとブラウザで同じ判定): 川・急な坂・集落の広場・ほかのもの (木・岩・建物) に重ならない
-  function canPlace(world, kind, x, z, rot) {
+  function canPlace(world, kind, x, z, rot, ownerOf) { // ownerOf(px, pz) → 'mine' | 'other' | null (M4: ほかの人の土地には建てられない)
     if (!SHAPES[kind]) return '建てられないものです';
     for (const c of circlesOf(kind, x, z, rot)) {
+      if (ownerOf && ownerOf(...plotOf(c.x, c.z)) === 'other') return 'ほかの人の土地です';
       if (Math.abs(c.x) > LIMIT - 4 || Math.abs(c.z) > LIMIT - 4) return '世界の外です';
       if (heightAt(c.x, c.z) < 0.35 || riverDist(c.x, c.z) < RIVER_W + 1.5) return '水のそばには建てられません';
       if (slope(c.x, c.z) > 0.45) return '坂が急すぎます';
@@ -123,6 +124,21 @@
       let hit = false; near(world, c.x, c.z, (o) => { if (Math.hypot(o.x - c.x, o.z - c.z) < o.r + c.r + 0.15) hit = true; }); if (hit) return 'ほかのものと重なっています';
     }
     return null;
+  }
+  // ---------- 土地 (M4): 16m 四方の区画。集落の広場と世界のふちは買えない ----------
+  const PLOT = 16, PLOTS = SIZE / PLOT;
+  const plotOf = (x, z) => [Math.floor((x + HALF) / PLOT), Math.floor((z + HALF) / PLOT)];
+  const plotCenter = (px, pz) => ({ x: -HALF + (px + 0.5) * PLOT, z: -HALF + (pz + 0.5) * PLOT });
+  function plotBuyable(px, pz) {
+    if (!Number.isInteger(px) || !Number.isInteger(pz) || px < 1 || pz < 1 || px >= PLOTS - 1 || pz >= PLOTS - 1) return '世界のふちの土地は買えません';
+    const c = plotCenter(px, pz); if (Math.hypot(c.x - SPAWN.x, c.z - SPAWN.z) < 24) return '集落の広場はみんなの土地です';
+    return null;
+  }
+  // 値段 (貝): 集落に近いほど高い・川ぞいは少し高い・山や急な坂は安い
+  function plotPrice(px, pz) {
+    const c = plotCenter(px, pz), d = Math.hypot(c.x - SPAWN.x, c.z - SPAWN.z), near = Math.max(0, 1 - d / 220);
+    const river = riverDist(c.x, c.z) < RIVER_W + 20 ? 15 : 0, steep = slope(c.x, c.z) > 0.5 || heightAt(c.x, c.z) > 25 ? -15 : 0;
+    return Math.max(15, Math.round(30 + near * near * 110 + river + steep));
   }
   // 地面の高さ (水の中は水底)。カメラのめりこみ防止のレイ
   function groundAt(world, x, z) { return heightAt(x, z); }
@@ -154,6 +170,6 @@
   // 歩く速さ (大人 4.2・走る 7。子どもは少し遅い。水の中は 55%)
   function speedOf(age, run, inWater) { const k = 0.82 + Math.min(1, Math.max(0, (age - 6) / 10)) * 0.18; return (run ? 7 : 4.2) * k * (inWater ? 0.55 : 1); }
 
-  return { SEED, SIZE, HALF, LIMIT, SPAWN, RIVER_W, SHAPES, circlesOf, addSolid, removeSolid, canPlace, heightAt, groundKind, slope, riverZ, riverDist, forest, rockiness, waterDepth, build, near, collide, groundAt, rayGround,
+  return { SEED, SIZE, HALF, LIMIT, SPAWN, RIVER_W, PLOT, PLOTS, plotOf, plotCenter, plotBuyable, plotPrice, SHAPES, circlesOf, addSolid, removeSolid, canPlace, heightAt, groundKind, slope, riverZ, riverDist, forest, rockiness, waterDepth, build, near, collide, groundAt, rayGround,
     EPOCH, SPEED, DAY, WEEK, YEAR, SEASONS, gameNow, clock, sunAt, ageOf, bodyScale, speedOf, fbm, hash };
 });
