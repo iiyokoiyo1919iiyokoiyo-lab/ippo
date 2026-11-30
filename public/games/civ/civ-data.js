@@ -10,12 +10,12 @@
   const H = 3600000;
   // 物: 名前・重さ (kg)・食べると満腹度 (food)・道具 (tool)
   const ITEMS = {
-    stick: { name: '枝', icon: '🪵', w: 0.3 },
+    stick: { name: '枝', icon: '🌿', w: 0.3 },
     stone: { name: '石', icon: '🪨', w: 1.5 },
     flint: { name: '火打ち石', icon: '🔹', w: 0.4 },
     fiber: { name: '繊維', icon: '🌾', w: 0.05 },
     berry: { name: '木の実', icon: '🫐', w: 0.05, food: 6 },
-    log: { name: '丸太', icon: '🪓', w: 7 },
+    log: { name: '丸太', icon: '🪵', w: 7 },
     rope: { name: '縄', icon: '🧶', w: 0.2 },
     stone_knife: { name: '石のナイフ', icon: '🔪', w: 0.4, tool: true },
     stone_axe: { name: '石の斧', icon: '🪓', w: 1.6, tool: true },
