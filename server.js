@@ -367,6 +367,7 @@ require('./monster')(app, ctx);
 require('./arena')(app, ctx);
 require('./baseball')(app, ctx); // ミニゲーム「IppO ベースボール」(マイチーム・ドラフト・リアルタイム対戦)
 require('./bounce')(app, ctx); // ミニゲーム「PROJECT BOUNCE」(ひっぱって弾くアクション RPG・4 人協力。いまはテスターだけ)
+require('./civ')(app, ctx); // CIVITAS (文明・人生シミュレーション。テスターだけ)
 require('./treasure')(app, ctx); // ミニゲーム「宝探し」(キャンパスの宝箱をみんなで探す・3D・戦いなし) // ミニゲーム「シティバトル」(街を舞台にした 3D の撃ち合い・オンライン) // ミニゲーム「ブリードモンスターズ」(配合・育成・コマンドバトル・セリ。コインはぶんぼうぐバトラーズと共用) // ミニゲーム「レート戦ポーカー」(1 対 1 のテキサスホールデム。お金・コインは賭けない)
 
 // ---------- ダイレクトメッセージ ----------
@@ -455,7 +456,7 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   const u = new URL(req.url, 'http://x');
-  if (u.pathname !== '/vb' && u.pathname !== '/bn' && u.pathname !== '/pw' && u.pathname !== '/rt' && u.pathname !== '/cb' && u.pathname !== '/pk' && u.pathname !== '/rc' && u.pathname !== '/mb' && u.pathname !== '/ab' && u.pathname !== '/tr' && u.pathname !== '/bb') return socket.destroy();
+  if (u.pathname !== '/vb' && u.pathname !== '/bn' && u.pathname !== '/cv' && u.pathname !== '/pw' && u.pathname !== '/rt' && u.pathname !== '/cb' && u.pathname !== '/pk' && u.pathname !== '/rc' && u.pathname !== '/mb' && u.pathname !== '/ab' && u.pathname !== '/tr' && u.pathname !== '/bb') return socket.destroy();
   // CSRF 的な他サイトからの接続を拒否
   const origin = req.headers.origin;
   if (origin && new URL(origin).host !== req.headers.host) return socket.destroy();
@@ -496,6 +497,12 @@ server.on('upgrade', (req, socket, head) => {
     const bbUser = userFromReq(req);
     if (!bbUser) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
     return ctx.baseballUpgrade(req, socket, head, bbUser);
+  }
+  // CIVITAS のリアルタイム。本人確認が必要 (テスターだけ)
+  if (u.pathname === '/cv') {
+    const cvUser = userFromReq(req);
+    if (!cvUser) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
+    return ctx.civUpgrade(req, socket, head, cvUser);
   }
   // 宝探し (3D・戦いなし)。本人確認が必要
   if (u.pathname === '/tr') {
