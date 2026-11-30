@@ -103,7 +103,7 @@
   }
   // ---------- 建てたもの (当たり判定の円をマス目に足す・消す) ----------
   // 形: たき火 1 つの円・小屋 1 つの大きな円・柵は長さ 3m の向きにそって 3 つの円
-  const SHAPES = { campfire: [[0, 0, 0.8]], lean_to: [[0, 0, 1.6]], fence: [[-1.1, 0, 0.32], [0, 0, 0.32], [1.1, 0, 0.32]] };
+  const SHAPES = { campfire: [[0, 0, 0.8]], lean_to: [[0, 0, 1.6]], fence: [[-1.1, 0, 0.32], [0, 0, 0.32], [1.1, 0, 0.32]], field: [[0, 0, 0.3]], school: [[-1.3, 0, 1.6], [1.3, 0, 1.6]] }; // 畑は踏みこめる (まんなかの杭だけ)
   function circlesOf(kind, x, z, rot) { const c = Math.cos(rot), s = Math.sin(rot); return (SHAPES[kind] || []).map(([dx, dz, r]) => ({ x: x + dx * c + dz * s, z: z - dx * s + dz * c, r })); }
   function addSolid(world, b) {
     const list = circlesOf(b.kind, b.x, b.z, b.rot).map((o) => ({ ...o, bid: b.id }));
@@ -166,7 +166,7 @@
   // 年齢: 生まれた時刻 (ゲームの時刻) から
   const ageOf = (bornGame, real = Date.now()) => (gameNow(real) - bornGame) / YEAR;
   // 体の大きさ (6 歳 0.66 → 18 歳 1.0)
-  const bodyScale = (age) => 0.66 + Math.min(1, Math.max(0, (age - 6) / 12)) * 0.34;
+  const bodyScale = (age) => (age < 6 ? 0.36 + Math.max(0, age) / 6 * 0.3 : 0.66 + Math.min(1, (age - 6) / 12) * 0.34); // 赤ちゃん 0.36 → 6 歳 0.66 → 18 歳 1.0
   // 歩く速さ (大人 4.2・走る 7。子どもは少し遅い。水の中は 55%)
   function speedOf(age, run, inWater) { const k = 0.82 + Math.min(1, Math.max(0, (age - 6) / 10)) * 0.18; return (run ? 7 : 4.2) * k * (inWater ? 0.55 : 1); }
 

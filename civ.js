@@ -116,7 +116,9 @@ module.exports = function install(app, ctx) {
   db.migrate('2026-12-02-civ-m4', MIGRATION_M4);
   db.migrate('2026-12-03-civ-m5', MIGRATION_M5);
   const world = W.build();
-  const tx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+  let txDepth = 0; // 入れ子のトランザクションは外側にまとめる
+  const tx = (fn) => { if (txDepth) return fn(); db.exec('BEGIN'); txDepth++; try { const r = fn(); txDepth--; db.exec('COMMIT'); return r; } catch (e) { txDepth--; db.exec('ROLLBACK'); throw e; } };
+  const S = { kinds: {} }; // 社会のしくみ (civ-society.js) と分け合うもの
   // 建てたもの: 起動時に読みこんで当たり判定に足す
   const builds = new Map();
   for (const b of db.prepare('SELECT * FROM civ_builds WHERE removed_at IS NULL').all()) { builds.set(b.id, b); W.addSolid(world, b); }
@@ -156,11 +158,22 @@ module.exports = function install(app, ctx) {
   function give(p, k, n) { qAddItem.run(p.c.id, k, n); p.inv[k] = (p.inv[k] || 0) + n; }
   const has = (p, use) => Object.entries(use).every(([k, n]) => (p.inv[k] || 0) >= n);
   function syncVitals(p, now, write) { const v = D.vitals(p.c, now); p.c.satiety = v.satiety; p.c.health = v.health; p.c.vitals_at = now; if (write) qVit.run(v.satiety, v.health, now, p.c.id); return v; }
-  const capOf = (p, now) => D.capacity(W.ageOf(p.c.born_game, now));
+  const capOf = (p, now) => D.capacity(W.ageOf(p.c.born_game, now)) + (p.inv?.bag ? D.ITEMS.bag.carry : 0); // 袋を持つと +8kg
   function meMsg(p, now) { const v = syncVitals(p, now, false); return { t: 'me', inv: p.inv, satiety: +v.satiety.toFixed(1), health: +v.health.toFixed(1), cap: +capOf(p, now).toFixed(1), w: +D.weightOf(p.inv).toFixed(2) }; }
   const buildOut = (b) => ({ id: b.id, kind: b.kind, x: b.x, z: b.z, rot: b.rot, mine: false });
 
   // ---------- キャラ ----------
+  const qAliveById = db.prepare('SELECT * FROM civ_chars WHERE id = ? AND alive = 1');
+  // これまでの人生 (亡くなったキャラ)
+  app.get('/api/civ/lives', requireAuth, (req, res) => {
+    const rows = db.prepare('SELECT id, name, sex, generation, born_game, died_at, death_cause, killer, summary FROM civ_chars WHERE user_id = ? AND alive = 0 ORDER BY id DESC LIMIT 30').all(req.user.id);
+    res.json({ lives: rows.map((r) => { let sm = {}; try { sm = JSON.parse(r.summary || '{}') || {}; } catch {} return { name: r.name, sex: r.sex, gen: r.generation, diedAt: r.died_at, cause: r.death_cause, killer: r.killer, age: sm.age, firsts: sm.firsts || [], heir: sm.heir || null, money: sm.money || 0 }; }) });
+  });
+  // 生まれる家をえらぶ (結婚しているプレイヤーの家)
+  app.get('/api/civ/families', requireAuth, (req, res) => {
+    const rows = db.prepare("SELECT m.id, a.name AS an, m.b_kind, m.b_id FROM civ_marriages m JOIN civ_chars a ON a.id = m.a_id AND m.a_kind = 'char' AND a.alive = 1 WHERE m.ended_at IS NULL ORDER BY m.id DESC LIMIT 30").all();
+    res.json({ families: rows.map((r) => ({ id: r.id, name: `${r.an} と ${r.b_kind === 'char' ? db.prepare('SELECT name FROM civ_chars WHERE id = ?').get(r.b_id)?.name : db.prepare('SELECT name FROM civ_npcs WHERE id = ?').get(r.b_id)?.name} の家` })) });
+  });
   app.get('/api/civ/me', requireAuth, (req, res) => {
     const c = qAlive.get(req.user.id);
     res.json({ char: charOut(c), now: Date.now(), admin: isAdmin(req.user), look: LOOK, startAge: START_AGE });
@@ -174,7 +187,11 @@ module.exports = function install(app, ctx) {
     const look = {}; for (const [k, n] of Object.entries(LOOK)) { const v = Number(b.look?.[k]); look[k] = Number.isInteger(v) && v >= 0 && v < n ? v : 0; }
     const now = Date.now(), born = Math.round(W.gameNow(now) - START_AGE * W.YEAR), sp = world.spawns[crypto.randomInt(0, world.spawns.length)];
     const gen = (qGen.get(req.user.id)?.g || 0) + 1;
-    try { qIns.run(req.user.id, name, sex, JSON.stringify(look), born, sp.x, W.heightAt(sp.x, sp.z), sp.z, 0, gen, now, now); }
+    // 家族に生まれる (結婚している生きたプレイヤーの家): family = 結婚の id
+    let fam = null; if (b.family != null) { fam = db.prepare("SELECT * FROM civ_marriages WHERE id = ? AND ended_at IS NULL").get(Number(b.family)); if (!fam) return res.status(400).json({ error: 'その家族はいまはありません' }); }
+    let spot = sp; if (fam) { const pa = fam.a_kind === 'char' ? qAliveById.get(fam.a_id) : null; if (pa && Number.isFinite(pa.x)) spot = { x: pa.x + 1.5, z: pa.z + 1.5 }; }
+    try { tx(() => { const id = Number(qIns.run(req.user.id, name, sex, JSON.stringify(look), born, spot.x, W.heightAt(spot.x, spot.z), spot.z, 0, gen, now, now).lastInsertRowid);
+      if (fam) { db.prepare('UPDATE civ_chars SET parent_a = ?, parent_b = ? WHERE id = ?').run(fam.a_kind === 'char' ? fam.a_id : null, fam.b_kind === 'char' ? fam.b_id : null, id); db.prepare('INSERT INTO civ_children (marriage_id, child_kind, child_id, at) VALUES (?, ?, ?, ?)').run(fam.id, 'char', id, now); } }); }
     catch (e) { if (/UNIQUE/.test(String(e.message))) return res.status(409).json({ error: 'すでにキャラがいます' }); throw e; }
     res.json({ char: charOut(qAlive.get(req.user.id), now) });
   });
@@ -186,7 +203,7 @@ module.exports = function install(app, ctx) {
   const send = (p, m) => { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(m)); };
   const all = (m) => { const s = JSON.stringify(m); for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(s); };
   const pub = (p) => ({ sid: p.sid, name: p.c.name, sex: p.c.sex, look: parseLook(p.c.look), bornGame: p.c.born_game });
-  function save(p, now) { syncVitals(p, now, true); if (!p.dirty) return; p.dirty = false; qPos.run(+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), now, p.c.id); }
+  function save(p, now) { syncVitals(p, now, true); if (p.c.health <= 0 && S.die) { S.die(p, 'starvation', null, now); return; } if (!p.dirty) return; p.dirty = false; qPos.run(+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), now, p.c.id); }
   function tick() {
     const now = Date.now();
     const rows = [...players.values()].map((p) => [p.sid, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim]).concat(npcRows()); // NPC もプレイヤーと同じ形で配る
@@ -216,6 +233,7 @@ module.exports = function install(app, ctx) {
     send(p, meMsg(p, now0));
     if (!qGift.get(c.id)) { try { tx(() => { if (qBank.get().money >= E.birthGift) money(p, E.birthGift, 'gift', ['bank'], null, null, null, now0); }); } catch {} } // 生まれたときに蔵から少しもらう (1 回だけ)
     send(p, { ...econMsg(p), plots: plotList(p) }); send(p, staffMsg(p));
+    S.welcome(p);
     if (isAdmin(user)) send(p, { t: 'npcs', sids: [...npcs.values()].map((n) => n.sid) }); // 管理者だけ: NPC の見分け
     all({ t: 'join', p: pub(p) });
     ws.on('message', (raw) => {
@@ -226,7 +244,10 @@ module.exports = function install(app, ctx) {
       if (m.t === 'act' || m.t === 'craft' || m.t === 'eat' || m.t === 'build' || m.t === 'unbuild') return handle(p, m, now);
       if (['market', 'sell', 'list', 'unlist', 'buy', 'plotbuy', 'plotsell', 'offer', 'answer', 'withdraw'].includes(m.t)) return handle4(p, m, now);
       if (['talk', 'hire', 'fire', 'staff'].includes(m.t)) return handle5(p, m, now);
+      if (S.handles(m.t)) return S.handle(p, m, now);
       if (m.t !== 'pos') return;
+      if (p.dead) return;
+      if (S.jailed(p, now)) { if (Math.hypot(Number(m.x) - S.jail.x, Number(m.z) - S.jail.z) > 3) send(p, { t: 'fix', x: S.jail.x, y: W.heightAt(S.jail.x, S.jail.z), z: S.jail.z }); return; } // 牢屋
       const nx = Number(m.x), ny = Number(m.y), nz = Number(m.z), yaw = Number(m.yaw);
       if (![nx, ny, nz, yaw].every(Number.isFinite)) return;
       const dts = Math.min(0.5, Math.max(0.03, (now - p.lastPosAt) / 1000)); p.lastPosAt = now;
@@ -251,11 +272,13 @@ module.exports = function install(app, ctx) {
         if (def.need && !p.inv[def.need]) return fail(p, `${I[def.need].name}が必要です`);
         const left = nodeLeft(n, now); if (left <= 0) return fail(p, def.noWinter && W.clock(now).season === 3 ? '冬は実がなりません' : 'もう採りつくしました。しばらくすると元にもどります');
         if (D.weightOf(p.inv) + I[def.give].w > cap + 1e-9) return fail(p, '重くてこれ以上持てません');
-        tx(() => { give(p, def.give, 1); const st = nodeState.get(n.id) || { taken: 0, since: now }; if (!st.taken) st.since = now; st.taken += 1; nodeState.set(n.id, st); qNode.run(n.id, st.taken, st.since); });
-        send(p, { ...meMsg(p, now), got: { item: def.give, n: 1 } }); all({ t: 'node', id: n.id, left: left - 1, by: p.sid });
+        const mult = S.yieldMult ? S.yieldMult(p, n) : 1;
+        tx(() => { give(p, def.give, mult); const st = nodeState.get(n.id) || { taken: 0, since: now }; if (!st.taken) st.since = now; st.taken += 1; nodeState.set(n.id, st); qNode.run(n.id, st.taken, st.since); });
+        send(p, { ...meMsg(p, now), got: { item: def.give, n: mult } }); all({ t: 'node', id: n.id, left: left - 1, by: p.sid });
       } else if (m.t === 'craft') {
         const r = Object.hasOwn(D.RECIPES, m.id) ? D.RECIPES[m.id] : null; if (!r) return fail(p, '作り方がありません');
         if (r.tool && !p.inv[r.tool]) return fail(p, `${I[r.tool].name}が必要です`);
+        { const why = S.canCraft(p, r); if (why) return fail(p, why); }
         if (!has(p, r.use)) return fail(p, '材料が足りません');
         const dw = I[r.out].w * r.n - D.weightOf(r.use); if (dw > 0 && D.weightOf(p.inv) + dw > cap + 1e-9) return fail(p, '重くてこれ以上持てません');
         tx(() => { take(p, r.use); give(p, r.out, r.n); qLog.run(p.c.id, 'craft', r.out, now); });
@@ -272,9 +295,10 @@ module.exports = function install(app, ctx) {
         const why = W.canPlace(world, m.kind, x, z, rot, ownerFor(p)); if (why) return fail(p, why);
         if ([...builds.values()].filter((b) => b.user_id === p.uid).length >= D.BUILD_MAX) return fail(p, `建てられるのは ${D.BUILD_MAX} こまでです`);
         if (bd.need && !p.inv[bd.need]) return fail(p, `${I[bd.need].name}が必要です`);
+        { const why = S.canBuild(p, bd); if (why) return fail(p, why); }
         if (!has(p, bd.use)) return fail(p, '材料が足りません');
         const b = tx(() => { take(p, bd.use); const id = Number(qBuildIns.run(m.kind, +x.toFixed(2), +z.toFixed(2), +rot.toFixed(3), p.c.id, p.uid, now).lastInsertRowid); qLog.run(p.c.id, 'build', m.kind, now); return { id, kind: m.kind, x: +x.toFixed(2), z: +z.toFixed(2), rot: +rot.toFixed(3), char_id: p.c.id, user_id: p.uid, created_at: now }; });
-        builds.set(b.id, b); W.addSolid(world, b);
+        builds.set(b.id, b); W.addSolid(world, b); S.onBuilt(b, now);
         send(p, meMsg(p, now)); for (const q of players.values()) send(q, { t: 'build', b: { ...buildOut(b), mine: q.uid === p.uid }, by: p.sid });
       } else if (m.t === 'unbuild') {
         const b = builds.get(Number(m.id)); if (!b) return fail(p, 'もうありません');
@@ -316,6 +340,7 @@ module.exports = function install(app, ctx) {
   for (const r of qPlots.all()) plots.set(pkey(r.px, r.pz), { px: r.px, pz: r.pz, char: r.char_id, name: r.name });
   const ownerFor = (p) => (px, pz) => { const o = plots.get(pkey(px, pz)); return !o ? null : o.char === p.c.id ? 'mine' : 'other'; };
   const plotList = (p) => [...plots.values()].map((o) => [o.px, o.pz, o.name, o.char === p.c.id ? 1 : 0]);
+  const reloadPlots = () => { plots.clear(); for (const r of qPlots.all()) plots.set(pkey(r.px, r.pz), { px: r.px, pz: r.pz, char: r.char_id, name: r.name }); };
   const nearMarket = (p) => Math.hypot(p.x - W.SPAWN.x, p.z - W.SPAWN.z) <= E.marketReach;
   const jstDayStart = (t) => { const d = new Date(t + 9 * 3600_000); d.setUTCHours(0, 0, 0, 0); return d.getTime() - 9 * 3600_000; };
   function money(p, delta, kind, other, ref, item, count, now) { // other: ['bank'] か ['char', id]。p が受け取るなら delta > 0
@@ -341,7 +366,7 @@ module.exports = function install(app, ctx) {
         const pay = E.sell[it] * n, sold = qSoldToday.get(p.c.id, jstDayStart(now)).s;
         if (sold + pay > E.sellDaily) return fail(p, `蔵に売れるのは 1 日 ${E.sellDaily} ${E.unit}までです (今日はあと ${Math.max(0, E.sellDaily - sold)} ${E.unit})`);
         if (qBank.get().money < pay) return fail(p, '蔵にお金がありません');
-        tx(() => { take(p, { [it]: n }); money(p, pay, 'sell', ['bank'], null, it, n, now); });
+        tx(() => { take(p, { [it]: n }); money(p, pay, 'sell', ['bank'], null, it, n, now); S.taxSale('char', p.c.id, pay, now); });
         send(p, meMsg(p, now)); send(p, econMsg(p)); return handle4(p, { t: 'market' }, now);
       }
       if (m.t === 'list') { // 市場に出品 (品物は預かる)
@@ -365,7 +390,7 @@ module.exports = function install(app, ctx) {
         if (!Number.isInteger(n) || n < 1 || n > l.count) return fail(p, '数が正しくありません');
         const cost = l.price * n; if (p.c.money < cost) return fail(p, `${E.unit}が足りません`);
         if (D.weightOf(p.inv) + I[l.item].w * n > cap + 1e-9) return fail(p, '重くて持てません');
-        tx(() => { if (qListTake.run(n, n, n, now, l.id, n).changes !== 1) throw new Error('gone'); money(p, -cost, 'market', ['char', l.seller_char], l.id, l.item, n, now); give(p, l.item, n); });
+        tx(() => { if (qListTake.run(n, n, n, now, l.id, n).changes !== 1) throw new Error('gone'); money(p, -cost, 'market', ['char', l.seller_char], l.id, l.item, n, now); give(p, l.item, n); const sp0 = [...players.values()].find((q) => q.c.id === l.seller_char); if (sp0) { sp0.c.money += cost; } S.taxSale('char', l.seller_char, cost, now); if (sp0) sp0.c.money -= cost; });
         const seller = [...players.values()].find((q) => q.c.id === l.seller_char); if (seller) { seller.c.money += cost; send(seller, econMsg(seller)); send(seller, { t: 'note', text: `市場で ${I[l.item].name}×${n} が売れた (+${cost} ${E.unit})` }); }
         send(p, meMsg(p, now)); return handle4(p, { t: 'market' }, now);
       }
@@ -453,7 +478,7 @@ module.exports = function install(app, ctx) {
   const qBerryList = db.prepare("SELECT * FROM civ_listings WHERE state = 'open' AND item = 'berry' AND price <= ? ORDER BY price, id LIMIT 1");
   // お金を動かす (どちらも 'bank' | 'char' | 'npc')。足りなければ例外。オンラインのプレイヤーと NPC のメモリも合わせる
   function xfer(fk, fid, tk, tid, amount, kind, now, item, count, ref) {
-    const sub = (k, id, d) => { const ok = k === 'bank' ? qBankAdd.run(d, d).changes : k === 'char' ? qMoneyAdd.run(d, id, d).changes : qNpcMoney.run(d, id, d).changes; if (ok !== 1) throw new Error('lack');
+    const sub = (k, id, d) => { const ok = k === 'bank' ? qBankAdd.run(d, d).changes : k === 'char' ? qMoneyAdd.run(d, id, d).changes : k === 'npc' ? qNpcMoney.run(d, id, d).changes : S.kinds[k] ? S.kinds[k](d, id) : 0; if (ok !== 1) throw new Error('lack');
       if (k === 'char') for (const q of players.values()) if (q.c.id === id) q.c.money += d; if (k === 'npc') { const n = npcs.get(id); if (n) n.money += d; } };
     sub(fk, fid, -amount); sub(tk, tid, amount); qLedger.run(now, kind, fk, fid ?? 0, tk, tid ?? 0, amount, item ?? null, count ?? null, ref ?? null);
   }
@@ -470,10 +495,29 @@ module.exports = function install(app, ctx) {
       if (qBank.get().money >= N.startMoney) xfer('bank', 0, 'npc', id, N.startMoney, 'npcgift', now);
     } });
   }
-  for (const r of qNpcAll.all()) {
+  function addNpc(r) {
     let inv = {}; try { inv = JSON.parse(r.inv) || {}; } catch {}
     const n = { ...r, inv, sid: crypto.randomBytes(6).toString('base64url'), y: W.heightAt(r.x, r.z), anim: 0, goal: null, tgt: null, actAt: 0, stuck: 0, lastP: null, wanderAt: 0, dirty: false, lastAt: Date.now() };
-    npcs.set(n.id, n); npcBySid.set(n.sid, n);
+    npcs.set(n.id, n); npcBySid.set(n.sid, n); return n;
+  }
+  for (const r of qNpcAll.all()) addNpc(r);
+  // 新しい NPC (生まれた子ども・移り住んできた人)。お金は蔵から
+  function newNpc(o) {
+    const now = o.now || Date.now(), look = { skin: (Math.random() * 6) | 0, hair: (Math.random() * 5) | 0, hairColor: (Math.random() * 5) | 0, cloth: (Math.random() * 4) | 0 }, jobs = Object.keys(N.jobs);
+    const home = o.home || { x: W.SPAWN.x + (Math.random() - 0.5) * 20, z: W.SPAWN.z + (Math.random() - 0.5) * 20 };
+    const id = Number(qNpcIns.run(o.name, o.sex, JSON.stringify(look), Math.round(W.gameNow(now) - o.age * W.YEAR), o.x, o.z, home.x, home.z, jobs[(Math.random() * jobs.length) | 0], 3 + ((Math.random() * 5) | 0), '{}', now).lastInsertRowid);
+    if (o.money && qBank.get().money >= o.money) tx(() => xfer('bank', 0, 'npc', id, o.money, 'npcgift', now));
+    const n = addNpc(db.prepare('SELECT * FROM civ_npcs WHERE id = ?').get(id)); n.child = !!o.child;
+    all({ t: 'join', p: npcPub(n) }); if (o.newcomer) all({ t: 'news', text: `🧳 ${n.name} が集落に移り住んできた` }); return n;
+  }
+  const qNpcDead = db.prepare('UPDATE civ_npcs SET alive = 0, employer_char = NULL, satiety = ?, health = 0 WHERE id = ?');
+  function npcDie(n, cause, killer, now) {
+    if (!npcs.has(n.id)) return;
+    if (n.employer_char) endContract(n, now, 'gone');
+    tx(() => { if (n.money > 0) xfer('npc', n.id, 'bank', 0, n.money, 'inherit', now); qNpcDead.run(n.satiety, n.id); });
+    npcs.delete(n.id); npcBySid.delete(n.sid);
+    all({ t: 'death', sid: n.sid, name: n.name, text: `🕯️ ${n.name} が ${Math.floor(W.ageOf(n.born_game, now))} 歳で亡くなった (${S.CAUSE?.[cause] || cause})` });
+    S.onNpcDeath?.(n, now);
   }
   const npcPub = (n) => ({ sid: n.sid, name: n.name, sex: n.sex, look: parseLook(n.look), bornGame: n.born_game });
   const npcCarry = (n) => { const want = n.employer_char ? D.NODES[n.work]?.give : null; return Object.entries(n.inv).reduce((a, [k, v]) => a + (want ? (k === want ? v : 0) : k === 'berry' ? Math.max(0, v - N.keepBerry) : v), 0); }; // 雇われているときは仕事の物だけ数える
@@ -513,7 +557,9 @@ module.exports = function install(app, ctx) {
   }
   function npcStep(n, now, dt) {
     const ck = W.clock(now), h = ck.hour, gh = (now - n.lastAt) / D.GAME_H; n.lastAt = now;
-    n.satiety = Math.max(0, n.satiety - gh * (100 / 48)); if (n.satiety <= 0) n.health = Math.max(1, n.health - gh * 2); else if (n.satiety > 50) n.health = Math.min(100, n.health + gh * 3);
+    n.satiety = Math.max(0, n.satiety - gh * (100 / 48)); if (n.satiety <= 0) n.health = Math.max(0, n.health - gh * 2); else if (n.satiety > 50) n.health = Math.min(100, n.health + gh * 3);
+    if (n.health <= 0) return npcDie(n, 'starvation', null, now);
+    if (S.npcOverride(n, now, dt)) return;
     while (n.satiety < 80 && (n.inv.berry || 0) > 0) { n.inv.berry--; if (!n.inv.berry) delete n.inv.berry; n.satiety = Math.min(100, n.satiety + D.ITEMS.berry.food); n.dirty = true; } // 食べる
     const job = n.employer_char ? n.work : n.job;
     let goal = h >= 21 || h < 6 ? 'sleep' : n.satiety < N.eatBelow ? 'food' : h >= 8 && h < 17 ? 'work' : 'social';
@@ -533,7 +579,7 @@ module.exports = function install(app, ctx) {
     if (goal === 'food') { // 市場で安い木の実を買う → なければ自分で採る
       const l = n.money >= 1 ? qBerryList.get(N.buyMaxPrice) : null;
       if (l && l.price <= n.money) { if (!walkTo(n, W.SPAWN.x - 2, W.SPAWN.z + 3, dt, 3)) return; const m = Math.min(3, l.count, Math.floor(n.money / l.price));
-        try { tx(() => { if (qListTake.run(m, m, m, now, l.id, m).changes !== 1) throw new Error('gone'); xfer('npc', n.id, 'char', l.seller_char, l.price * m, 'market', now, 'berry', m, l.id); }); n.inv.berry = (n.inv.berry || 0) + m; n.dirty = true;
+        try { tx(() => { if (qListTake.run(m, m, m, now, l.id, m).changes !== 1) throw new Error('gone'); xfer('npc', n.id, 'char', l.seller_char, l.price * m, 'market', now, 'berry', m, l.id); S.taxSale('char', l.seller_char, l.price * m, now); }); n.inv.berry = (n.inv.berry || 0) + m; n.dirty = true;
           const sp = [...players.values()].find((q) => q.c.id === l.seller_char); if (sp) { send(sp, econMsg(sp)); send(sp, { t: 'note', text: `市場で 木の実×${m} が売れた (+${l.price * m} ${E.unit})` }); } } catch (e) { if (!['gone', 'lack'].includes(e.message)) throw e; }
         return; }
     }
@@ -575,6 +621,10 @@ module.exports = function install(app, ctx) {
     }
     if (m.t === 'fire') { if (!n || n.employer_char !== p.c.id) return fail(p, 'あなたの雇っている人ではありません'); deliver(n, now); endContract(n, now, 'fired'); return send(p, staffMsg(p)); }
   }
+  // ---------- 社会 (会社・研究・死と相続・家族・国・犯罪): civ-society.js ----------
+  Object.assign(S, { db, tx, W, D, players, npcs, npcBySid, builds, world, send, all, fail, give, take, has, loadInv, meMsg, econMsg, xfer, qLog, qAddItem, syncVitals, capOf, plotList, reloadPlots, walkTo, newNpc, npcDie,
+    nearMarket, bankMoney: () => qBank.get().money });
+  require('./civ-society')(S);
   ctx.civUpgrade = (req, socket, head, user) => {
     if (!isTester(user)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return socket.destroy(); }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, user));
