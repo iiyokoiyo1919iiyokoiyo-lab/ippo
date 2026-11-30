@@ -68,5 +68,13 @@
     tradeReach: 6, tradeTtl: 120000,                            // 直接の取引: 6m いない・2 分で取り消し
     listMax: 8, priceMax: 9999, countMax: 999,
   };
-  return { ECON, ITEMS, NODES, REACH, ACT_MS, RECIPES, BUILDS, BUILD_REACH, BUILD_MAX, REFUND, capacity, weightOf, vitals, GAME_H };
+  // ---------- NPC の暮らしと雇用 (M5) ----------
+  // NPC のお金も蔵から渡す (世の中のお金はふえない)。仕事は採る場所の種類で決まる
+  const NPC = {
+    count: 14, startMoney: 40, walk: 1.9, actMs: 2500, carry: 8, keepBerry: 4, eatBelow: 55,
+    sellDaily: 60, buyMaxPrice: 4, maxStaff: 3, hireReach: 4, wageMax: 999,
+    jobs: { sticks: '枝ひろい', fiber: '草とり', bush: '木の実つみ', rock: '石わり' },
+    names: ['イワ', 'ツチ', 'ヒカ', 'ミズ', 'カゼ', 'モリ', 'アサ', 'ヨル', 'ハナ', 'トリ', 'クマ', 'シカ', 'ナミ', 'ソラ', 'ホシ', 'タキ'],
+  };
+  return { NPC, ECON, ITEMS, NODES, REACH, ACT_MS, RECIPES, BUILDS, BUILD_REACH, BUILD_MAX, REFUND, capacity, weightOf, vitals, GAME_H };
 });

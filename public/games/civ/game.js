@@ -203,6 +203,7 @@ function animPerson(m, dt, anim, now) {
     arm.a.rotation.x = -s * d * k * 0.8; arm.b.rotation.x = -(0.15 + k * 0.5); arm.a.rotation.z = (i ? -1 : 1) * 0.08; }
   const breathe = Math.sin(now / 700) * 0.01;
   m.body.position.y = Math.abs(Math.cos(m.phase)) * k * 0.05 * m.scale; m.torso.scale.y = 1 + breathe; m.body.rotation.x = anim === 2 ? -0.12 : 0;
+  m.lie = (m.lie || 0) + ((anim === 4 ? 1 : 0) - (m.lie || 0)) * Math.min(1, dt * 3); if (m.lie > 0.01) { m.body.rotation.x = -Math.PI / 2 * m.lie; m.body.position.y = 0.16 * m.scale * m.lie; for (const l of m.legs) { l.a.rotation.x *= 1 - m.lie; l.b.rotation.x *= 1 - m.lie; } } // ねる
   if (m.actT > 0) { m.actT -= dt; const t = 1 - Math.max(0, m.actT) / 0.6, a = m.arms[1]; a.a.rotation.x = -2.5 + Math.sin(t * Math.PI) * 2.0; a.b.rotation.x = -0.4; m.body.rotation.x = Math.sin(t * Math.PI) * 0.25; } // 採るときの腕の動き
 }
 
@@ -380,11 +381,13 @@ function findTarget() {
     const score = d - front * 0.8; if (score < bd) { bd = score; best = n; }
   }
   let mine = null; for (const o of buildObjs.values()) { if (!o.b.mine) continue; const d = Math.hypot(o.b.x - me.x, o.b.z - me.z); if (d < 3.2 && (!mine || d < mine.d)) mine = { o, d }; }
-  return { node: best, build: mine?.o || null };
+  return { node: best, build: mine?.o || null, person: findPerson() };
 }
 function renderPrompt() {
   const el = $('#prompt'), ab = $('#actbtn');
-  if (!playing || placing || uiOpen || (!target?.node && !target?.build)) { el.hidden = true; ab.hidden = true; return; }
+  if (!playing || placing || uiOpen || (!target?.node && !target?.build && !target?.person)) { el.hidden = true; ab.hidden = true; return; }
+  if (target.person && (!target.node || target.person.d < Math.hypot(target.node.x - me.x, target.node.z - me.z))) { // 人がいちばん近い → 話す
+    el.hidden = false; el.textContent = ''; const row = E('div'); if (!isTouch) row.append(E('kbd', null, 'E')); row.append(document.createTextNode(`${target.person.o.name || 'だれか'}と話す`)); el.append(row); ab.hidden = false; ab.textContent = '話す'; return; }
   el.hidden = false; el.textContent = '';
   if (target.node) {
     const n = target.node, def = DATA.NODES[n.type], left = leftOf(n), row = E('div');
@@ -396,6 +399,7 @@ function renderPrompt() {
   if (target.build) { const row = E('small'); row.textContent = `${isTouch ? '' : 'X: '}${DATA.BUILDS[target.build.b.kind].name}をこわす (材料が半分もどる)`; el.append(row); }
 }
 function doAct() {
+  if (target?.person && (!target.node || target.person.d < Math.hypot(target.node.x - me.x, target.node.z - me.z))) { const now = performance.now(); if (now - lastActAt < 600) return; lastActAt = now; return sendWs({ t: 'talk', sid: target.person.sid }); }
   const now = performance.now(); if (now - lastActAt < DATA.ACT_MS || !target?.node || ws?.readyState !== 1) return;
   const n = target.node, def = DATA.NODES[n.type];
   if (leftOf(n) <= 0) return toast(n.type === 'bush' && seasonNow === 3 ? '冬は実がなりません' : 'もう採りつくしました', true);
@@ -410,14 +414,15 @@ function closeInv() { uiOpen = false; $('#inv').hidden = true; if (playing && !i
 const useText = (use) => Object.entries(use).map(([k, n]) => `${I[k].name}×${n}`).join('・');
 function renderInv() {
   const box = $('#inv'); box.textContent = '';
-  const TABS = { bag: '持ち物', market: '市場', land: '土地', trade: '取引' };
+  const TABS = { bag: '持ち物', market: '市場', land: '土地', trade: '取引', staff: '雇用' };
   const h = E('h2', null, TABS[invTab]), x = E('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.onclick = closeInv; h.append(x); box.append(h);
   const tabs = E('div', 'opts'); tabs.style.marginBottom = '8px';
-  for (const [k, v] of Object.entries(TABS)) { const b = E('button', invTab === k ? 'on' : '', v); b.type = 'button'; b.onclick = () => { invTab = k; if (k === 'market') sendWs({ t: 'market' }); renderInv(); }; tabs.append(b); }
+  for (const [k, v] of Object.entries(TABS)) { const b = E('button', invTab === k ? 'on' : '', v); b.type = 'button'; b.onclick = () => { invTab = k; if (k === 'market') sendWs({ t: 'market' }); if (k === 'staff') sendWs({ t: 'staff' }); renderInv(); }; tabs.append(b); }
   box.append(tabs);
   if (invTab === 'market') return renderMarket(box);
   if (invTab === 'land') return renderLand(box);
   if (invTab === 'trade') return renderTrade(box);
+  if (invTab === 'staff') return renderStaff(box);
   const full = stats.w >= stats.cap - 0.01, wb = E('div', 'wbar' + (full ? ' full' : '')), wi = E('i'); wi.style.width = Math.min(100, stats.w / stats.cap * 100) + '%'; wb.append(wi);
   box.append(E('div', null, `重さ ${stats.w.toFixed(1)} / ${stats.cap.toFixed(1)} kg${full ? ' (いっぱい)' : ''}`), wb, E('div', null, `満腹度 ${Math.round(stats.satiety)} · 体力 ${Math.round(stats.health)}`));
   const keys = Object.keys(stats.inv).filter((k) => stats.inv[k] > 0 && I[k]);
@@ -467,6 +472,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR' && placing) placing.rot += Math.PI / 4;
   else if (e.code === 'KeyX' && !placing) doUnbuild();
   else if (e.code === 'Escape') { if (placing) cancelPlace(); else if (uiOpen) closeInv(); }
+  else if (e.code === 'F9') { e.preventDefault(); toggleNpcView(); }
 });
 canvas.addEventListener('click', () => { if (placing && document.pointerLockElement === canvas) confirmPlace(); });
 // サーバーからの知らせ (M3)
@@ -556,7 +562,41 @@ function showOffer(m) {
   r.append(btn('断る', () => { sendWs({ t: 'answer', id: m.id, ok: false }); end(); }), btn('受ける', () => { sendWs({ t: 'answer', id: m.id, ok: true }); end(); }));
   box.append(r); document.body.append(box); setTimeout(() => { if (pendingOffer === m) end(); }, m.ttl || 120000);
 }
+// ---------- M5: 話す・雇う・雇用 ----------
+const NP = DATA.NPC; let staff = [], npcSids = null, showNpc = false;
+function findPerson() { let best = null, bd = Infinity; const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+  for (const [sid, o] of others) { const dx = o.g.position.x - me.x, dz = o.g.position.z - me.z, d = Math.hypot(dx, dz); if (d > 2.8) continue; const front = d < 0.6 ? 1 : (dx * fx + dz * fz) / d; if (front < 0.3) continue; if (d < bd) { bd = d; best = { sid, o, d }; } } return best; }
+function showTalk(m) {
+  $('#talk')?.remove(); if (document.pointerLockElement) document.exitPointerLock(); uiOpen = true;
+  const box = E('div'); box.id = 'talk'; box.className = 'panel'; box.style.cssText = 'position:fixed;z-index:45;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,92vw)';
+  box.append(E('b', null, `${m.name} (${m.age} 歳)`), E('div', null, m.text));
+  const end = () => { box.remove(); uiOpen = !$('#inv').hidden; if (!uiOpen && playing && !isTouch) canvas.requestPointerLock?.(); };
+  const r = E('div'); r.style.cssText = 'display:flex;gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap;align-items:center';
+  if (m.canHire) {
+    const job = document.createElement('select'); job.style.cssText = 'font:inherit;padding:4px;border-radius:6px'; for (const [k, v] of Object.entries(m.jobs || NP.jobs)) { const o = document.createElement('option'); o.value = k; o.textContent = v; job.append(o); }
+    const wage = numInput(m.ask || 5, 1, NP.wageMax);
+    r.append(E('small', null, '仕事'), job, E('small', null, `日給 (${EC.unit})`), wage, btn('雇う', () => { sendWs({ t: 'hire', sid: m.sid, job: job.value, wage: parseInt(wage.value, 10) || 0 }); end(); }));
+  }
+  if (m.mine && m.id) r.append(btn('やめてもらう', () => { if (confirm(`${m.name}にやめてもらいますか？`)) sendWs({ t: 'fire', id: m.id }); end(); }));
+  r.append(btn('とじる', end)); box.append(r); document.body.append(box);
+}
+function renderStaff(box) {
+  box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit} · 雇えるのは ${NP.maxStaff} 人まで`), E('h3', null, '雇っている人'));
+  if (!staff.length) box.append(E('p', 'empty', '集落の人に話しかけて (E) 雇えます。採った物があなたの持ち物に届き、ゲームの 1 日ごとに日給を払います'));
+  const G = { work: '働いている', deliver: '届けに来るところ', sleep: 'ねている', food: '食べ物をさがしている', social: 'くつろいでいる', sell: '—' };
+  for (const s of staff) { const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, s.name), E('small', null, `${NP.jobs[s.job]} · 日給 ${s.wage} ${EC.unit} · ${G[s.goal] || '—'} · 荷物 ${s.carry}`)); r.append(d, btn('やめてもらう', () => { if (confirm(`${s.name}にやめてもらいますか？`)) sendWs({ t: 'fire', id: s.id }); })); box.append(r); }
+}
+function toggleNpcView() { if (!npcSids) return; showNpc = !showNpc; toast(showNpc ? '管理者: NPC に印を出しています (F9 で消す)' : 'NPC の印を消しました'); }
+const npcRing = new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.7, depthWrite: false });
+function updateNpcMarks() { for (const [sid, o] of others) { const on = showNpc && npcSids?.has(sid); if (on && !o.ring) { o.ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 24).rotateX(-Math.PI / 2), npcRing); o.ring.position.y = 0.05; o.g.add(o.ring); } if (o.ring) o.ring.visible = on; } }
+function onM5(m) {
+  if (m.t === 'talk') { showTalk(m); return true; }
+  if (m.t === 'staff') { staff = m.list || []; if (!$('#inv').hidden) renderInv(); return true; }
+  if (m.t === 'npcs') { npcSids = new Set(m.sids); return true; }
+  return false;
+}
 function onM4(m) {
+  if (onM5(m)) return true;
   if (m.t === 'econ') { stats.money = m.money; stats.bank = m.bank; if (m.plots) { for (const k of [...plots.keys()]) { plots.delete(k); drawPlot(Math.floor(k / 64), k % 64); } for (const [px, pz, name, mine] of m.plots) setPlot(px, pz, name, mine); } renderWho(); if (uiOpen && !$('#inv').hidden) renderInv(); return true; }
   if (m.t === 'market') { market = m; stats.money = m.money; stats.bank = m.bank; if (!$('#inv').hidden) renderInv(); return true; }
   if (m.t === 'plot') { setPlot(m.px, m.pz, m.name, m.mine); if (!$('#inv').hidden) renderInv(); return true; }
@@ -582,6 +622,7 @@ function onWelcomeM3(m) {
   $('#bagbtn').hidden = false;
 }
 function m3Frame(dt, now) {
+  if (npcSids) updateNpcMarks();
   if (playing && now - lastTargetAt > 150) { lastTargetAt = now; target = findTarget(); renderPrompt(); }
   updatePlace(); updateFires(now);
 }
