@@ -63,7 +63,7 @@ export function createLook({ canvas, isTouch }) {
         if (uNight > 0.0 && h > 0.0) {
           vec3 q = floor(d * 420.0); float st = step(0.9965, h3(q)) * (0.4 + h3(q + 3.1) * 0.6) * smoothstep(0.0, 0.25, h); // 星
           c += vec3(0.85, 0.9, 1.0) * st * uNight * 1.6;
-          float m = max(dot(d, uMoon), 0.0); c += vec3(0.75, 0.8, 0.9) * (smoothstep(0.9993, 0.9996, m) * 2.5 + pow(m, 80.0) * 0.08) * uNight; // 月
+          float m = max(dot(d, uMoon), 0.0); c += vec3(0.75, 0.8, 0.9) * (smoothstep(0.99982, 0.99988, m) * 2.5 + pow(m, 80.0) * 0.08) * uNight; // 月
         }
         gl_FragColor = vec4(c * 2.2, 1.0); }` }));
   dome.renderOrder = -2; dome.frustumCulled = false; scene.add(dome);

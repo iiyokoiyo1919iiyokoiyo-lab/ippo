@@ -6,7 +6,7 @@
 // =====================================================================
 import * as THREE from '../arena/vendor/three.module.min.js';
 import { mergeGeometries } from '../arena/vendor/jsm/utils/BufferGeometryUtils.js';
-import { createLook } from './look.js?v=1';
+import { createLook } from './look.js?v=2';
 const W = window.CivWorld, world = W.build();
 const $ = (s) => document.querySelector(s);
 const isTouch = matchMedia('(pointer: coarse)').matches;
