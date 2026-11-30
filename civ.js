@@ -1,7 +1,7 @@
 // =====================================================================
 // CIVITAS (キウィタス): オンライン文明・人生シミュレーション (3D・三人称・プレイヤーと NPC が同じ世界で暮らす)
 //   段階的に作る。いまは M1〜M2 の土台:
-//   ・入口はテスターだけ (環境変数 CV_TESTERS・未設定なら RCN413・`*` で全員)。ほかの人は API・接続とも 403
+//   ・遊べるのは RCN413 だけ (利用者の希望で固定。環境変数では広げられない)。ほかの人は API・接続とも 403
 //   ・世界は public/games/civ/civ-world.js (サーバーとブラウザで共通): 原始時代の大陸の一部 (平原・森・川・岩場)
 //   ・キャラは 6 歳から (表 civ_chars。1 人に生きているキャラは 1 人だけ)。年齢はゲームの時刻から計算
 //   ・時間は現実の 1 日 = ゲームの 1 週間。昼と夜・季節はブラウザが同じ式で計算する (サーバーの時刻を合わせて使う)
@@ -41,8 +41,7 @@ module.exports = function install(app, ctx) {
   const { db, requireAuth, rateLimit } = ctx;
   db.migrate('2026-11-30-civ', MIGRATION);
   const world = W.build();
-  const TESTERS = new Set(String(process.env.CV_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
-  const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
+  const isTester = (u) => !!u && String(u.username).toLowerCase() === 'rcn413'; // RCN413 だけ
   const isAdmin = (u) => !!(ctx.isAdmin && ctx.isAdmin(u));
   app.get('/api/civ-access', (req, res) => res.json({ ok: isTester(req.user) }));
   app.use('/api/civ', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: 'CIVITAS はまだテスト中です' })));
