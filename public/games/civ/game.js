@@ -253,7 +253,7 @@ function renderClock(ck) {
   const el = $('#clock'); el.hidden = false; el.textContent = '';
   const hh = String(Math.floor(ck.hour)).padStart(2, '0'), mm = String(m % 60).padStart(2, '0');
   const part = ck.hour < 4 ? '真夜中' : ck.hour < 6 ? '夜明け前' : ck.hour < 10 ? '朝' : ck.hour < 15 ? '昼' : ck.hour < 18 ? '夕方' : ck.hour < 21 ? '宵' : '夜';
-  el.append(E('b', null, `${ck.year} 年目 ${ck.seasonName} · ${hh}:${mm}`), E('small', null, `原始時代 · 第 ${ck.week} 週 ${ck.dayName} · ${part}`));
+  el.append(E('b', null, `${ck.year} 年目 ${ck.seasonName} · ${hh}:${mm}`), E('small', null, `${eraName} · 第 ${ck.week} 週 ${ck.dayName} · ${part}`));
   if (myChar) renderWho();
 }
 function addPlayer(p) {
@@ -338,6 +338,7 @@ let uiOpen = false, placing = null, target = null, lastTargetAt = 0, lastActAt =
 const buildObjs = new Map(); // id → { b, g, fire }
 function toast(text, ng) { const d = E('div', 'tst' + (ng ? ' ng' : ''), text); document.body.append(d); setTimeout(() => d.remove(), 1800); }
 const flameTex = (() => { const fc = cv(128), g = fc.getContext('2d'), gr = g.createRadialGradient(64, 80, 4, 64, 70, 60); gr.addColorStop(0, 'rgba(255,240,190,1)'); gr.addColorStop(0.3, 'rgba(255,160,50,.9)'); gr.addColorStop(0.7, 'rgba(220,60,10,.35)'); gr.addColorStop(1, 'rgba(120,20,0,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(64, 74, 40, 56, 0, 0, 7); g.fill(); return tex(fc, false); })();
+const bushMat2 = new THREE.MeshStandardMaterial({ map: leafMap, normalMap: leafN, color: '#5f8f34', roughness: 0.85 });
 const thatch = new THREE.MeshStandardMaterial({ map: leafMap, normalMap: leafN, color: '#6f6a3a', roughness: 0.95, side: THREE.DoubleSide });
 // 建てたものの形
 function makeBuild(kind) {
@@ -352,6 +353,15 @@ function makeBuild(kind) {
     P(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), woodMat, 0, 1.85, -0.9, 0, 0, Math.PI / 2);
     for (let k = 0; k < 7; k++) P(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 6), woodMat, -1.35 + k * 0.45, 0.95, 0.05, -0.9, 0, 0);
     P(new THREE.BoxGeometry(3.1, 0.1, 2.35), thatch, 0, 1.0, 0.1, -0.9 + Math.PI / 2 - Math.PI / 2 + 0.67, 0, 0).rotation.x = 0.67;
+  } else if (kind === 'field') {
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 3.4), new THREE.MeshStandardMaterial({ color: '#5a4330', roughness: 1 })); soil.position.y = 0.04; soil.receiveShadow = true; g.add(soil);
+    for (let i = 0; i < 9; i++) P(blob(0.28, 0, 0.25, 0, 200 + i), bushMat2, -1.1 + (i % 3) * 1.1, 0.05, -1.1 + Math.floor(i / 3) * 1.1);
+    P(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 5), woodMat, 0, 0.55, 0);
+  } else if (kind === 'school') {
+    for (const [x, z] of [[-2.6, -1.4], [2.6, -1.4], [-2.6, 1.4], [2.6, 1.4]]) P(new THREE.CylinderGeometry(0.1, 0.12, 2.4, 6), woodMat, x, 1.2, z);
+    const roof = P(new THREE.ConeGeometry(4, 1.8, 4, 1), thatch, 0, 3.2, 0, 0, Math.PI / 4, 0); roof.scale.set(1.05, 1, 0.62);
+    for (const z of [-1.5, 1.5]) P(new THREE.BoxGeometry(5.4, 1.2, 0.12), hideMat, 0, 0.6, z);
+    P(new THREE.BoxGeometry(1.2, 0.7, 0.6), woodMat, 0, 0.35, 0);
   } else if (kind === 'fence') {
     for (const x of [-1.4, 0, 1.4]) P(new THREE.CylinderGeometry(0.07, 0.08, 1.3, 6), woodMat, x, 0.6, 0);
     for (const y of [0.45, 0.95]) P(new THREE.CylinderGeometry(0.05, 0.05, 3.1, 6), woodMat, 0, y, 0, 0, 0, Math.PI / 2);
@@ -381,11 +391,14 @@ function findTarget() {
     const score = d - front * 0.8; if (score < bd) { bd = score; best = n; }
   }
   let mine = null; for (const o of buildObjs.values()) { if (!o.b.mine) continue; const d = Math.hypot(o.b.x - me.x, o.b.z - me.z); if (d < 3.2 && (!mine || d < mine.d)) mine = { o, d }; }
-  return { node: best, build: mine?.o || null, person: findPerson() };
+  let extra = null; for (const o of buildObjs.values()) if (o.b.mine && o.b.kind === 'field' && Math.hypot(o.b.x - me.x, o.b.z - me.z) < 3) extra = { kind: 'harvest', id: o.b.id };
+  if (!extra && W.riverDist(me.x, me.z) < W.RIVER_W + 3.5 && W.heightAt(me.x, me.z) > -0.4) extra = { kind: 'dig' };
+  return { node: best, build: mine?.o || null, person: findPerson(), extra };
 }
 function renderPrompt() {
   const el = $('#prompt'), ab = $('#actbtn');
-  if (!playing || placing || uiOpen || (!target?.node && !target?.build && !target?.person)) { el.hidden = true; ab.hidden = true; return; }
+  if (!playing || placing || uiOpen || (!target?.node && !target?.build && !target?.person && !target?.extra)) { el.hidden = true; ab.hidden = true; return; }
+  if (!target.node && !target.person && target.extra) { el.hidden = false; el.textContent = ''; const row = E('div'); if (!isTouch) row.append(E('kbd', null, 'E')); row.append(document.createTextNode(target.extra.kind === 'dig' ? '粘土を掘る' : '畑で収穫する')); el.append(row); ab.hidden = false; ab.textContent = target.extra.kind === 'dig' ? '掘る' : '収穫'; return; }
   if (target.person && (!target.node || target.person.d < Math.hypot(target.node.x - me.x, target.node.z - me.z))) { // 人がいちばん近い → 話す
     el.hidden = false; el.textContent = ''; const row = E('div'); if (!isTouch) row.append(E('kbd', null, 'E')); row.append(document.createTextNode(`${target.person.o.name || 'だれか'}と話す`)); el.append(row); ab.hidden = false; ab.textContent = '話す'; return; }
   el.hidden = false; el.textContent = '';
@@ -400,6 +413,7 @@ function renderPrompt() {
 }
 function doAct() {
   if (target?.person && (!target.node || target.person.d < Math.hypot(target.node.x - me.x, target.node.z - me.z))) { const now = performance.now(); if (now - lastActAt < 600) return; lastActAt = now; return sendWs({ t: 'talk', sid: target.person.sid }); }
+  if (!target?.node && !target?.person && target?.extra) { const now = performance.now(); if (now - lastActAt < DATA.ACT_MS) return; lastActAt = now; if (myModel) myModel.actT = 0.6; return sendWs(target.extra.kind === 'dig' ? { t: 'dig' } : { t: 'harvest', id: target.extra.id }); }
   const now = performance.now(); if (now - lastActAt < DATA.ACT_MS || !target?.node || ws?.readyState !== 1) return;
   const n = target.node, def = DATA.NODES[n.type];
   if (leftOf(n) <= 0) return toast(n.type === 'bush' && seasonNow === 3 ? '冬は実がなりません' : 'もう採りつくしました', true);
@@ -414,15 +428,19 @@ function closeInv() { uiOpen = false; $('#inv').hidden = true; if (playing && !i
 const useText = (use) => Object.entries(use).map(([k, n]) => `${I[k].name}×${n}`).join('・');
 function renderInv() {
   const box = $('#inv'); box.textContent = '';
-  const TABS = { bag: '持ち物', market: '市場', land: '土地', trade: '取引', staff: '雇用' };
+  const TABS = { bag: '持ち物', market: '市場', land: '土地', trade: '取引', staff: '雇用', tech: '研究', co: '会社', family: '家族', nation: '国' };
   const h = E('h2', null, TABS[invTab]), x = E('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '閉じる'); x.onclick = closeInv; h.append(x); box.append(h);
   const tabs = E('div', 'opts'); tabs.style.marginBottom = '8px';
-  for (const [k, v] of Object.entries(TABS)) { const b = E('button', invTab === k ? 'on' : '', v); b.type = 'button'; b.onclick = () => { invTab = k; if (k === 'market') sendWs({ t: 'market' }); if (k === 'staff') sendWs({ t: 'staff' }); renderInv(); }; tabs.append(b); }
+  for (const [k, v] of Object.entries(TABS)) { const b = E('button', invTab === k ? 'on' : '', v); b.type = 'button'; b.onclick = () => { invTab = k; if (k === 'market') sendWs({ t: 'market' }); if (k === 'staff') sendWs({ t: 'staff' }); if (['tech', 'co', 'family', 'nation'].includes(k)) sendWs({ t: 'soc' }); renderInv(); }; tabs.append(b); }
   box.append(tabs);
   if (invTab === 'market') return renderMarket(box);
   if (invTab === 'land') return renderLand(box);
   if (invTab === 'trade') return renderTrade(box);
   if (invTab === 'staff') return renderStaff(box);
+  if (invTab === 'tech') return renderTech(box);
+  if (invTab === 'co') return renderCo(box);
+  if (invTab === 'family') return renderFamily(box);
+  if (invTab === 'nation') return renderNation(box);
   const full = stats.w >= stats.cap - 0.01, wb = E('div', 'wbar' + (full ? ' full' : '')), wi = E('i'); wi.style.width = Math.min(100, stats.w / stats.cap * 100) + '%'; wb.append(wi);
   box.append(E('div', null, `重さ ${stats.w.toFixed(1)} / ${stats.cap.toFixed(1)} kg${full ? ' (いっぱい)' : ''}`), wb, E('div', null, `満腹度 ${Math.round(stats.satiety)} · 体力 ${Math.round(stats.health)}`));
   const keys = Object.keys(stats.inv).filter((k) => stats.inv[k] > 0 && I[k]);
@@ -578,7 +596,7 @@ function showTalk(m) {
     r.append(E('small', null, '仕事'), job, E('small', null, `日給 (${EC.unit})`), wage, btn('雇う', () => { sendWs({ t: 'hire', sid: m.sid, job: job.value, wage: parseInt(wage.value, 10) || 0 }); end(); }));
   }
   if (m.mine && m.id) r.append(btn('やめてもらう', () => { if (confirm(`${m.name}にやめてもらいますか？`)) sendWs({ t: 'fire', id: m.id }); end(); }));
-  r.append(btn('とじる', end)); box.append(r); document.body.append(box);
+  r.append(btn('とじる', end)); box.append(r); socTalkButtons(m, r, end); document.body.append(box);
 }
 function renderStaff(box) {
   box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit} · 雇えるのは ${NP.maxStaff} 人まで`), E('h3', null, '雇っている人'));
@@ -589,7 +607,125 @@ function renderStaff(box) {
 function toggleNpcView() { if (!npcSids) return; showNpc = !showNpc; toast(showNpc ? '管理者: NPC に印を出しています (F9 で消す)' : 'NPC の印を消しました'); }
 const npcRing = new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.7, depthWrite: false });
 function updateNpcMarks() { for (const [sid, o] of others) { const on = showNpc && npcSids?.has(sid); if (on && !o.ring) { o.ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 24).rotateX(-Math.PI / 2), npcRing); o.ring.position.y = 0.05; o.g.add(o.ring); } if (o.ring) o.ring.visible = on; } }
+// ---------- 社会: 研究・会社・家族・国・犯罪・死 ----------
+const TE = DATA.TECH, CO_ = DATA.COMPANY, NA_ = DATA.NATION;
+let soc = { tech: null, co: null, family: null, nation: null }, eraName = '原始時代';
+function feedNews(text, big) { feed(text); if (big) toast(text); }
+function renderTech(box) {
+  const t = soc.tech; box.append(E('div', null, `時代: ${eraName} · 学び ${t?.edu ?? 0}`));
+  box.append(E('p', 'empty', 'たき火か学校の近くで研究できます。はじめに材料を使い、何度か考えると身につく (世界で知られている技術は半分の手間・子どもは早い)'));
+  if (!t) return box.append(E('p', 'empty', 'よみこみ中…'));
+  const known = new Set(t.known || []);
+  for (const [id, x] of Object.entries(TE)) {
+    const r = E('div', 'rc'), d = E('div'), pr = t.progress?.[id], need = t.world?.[id] ? Math.ceil(x.points / 2) : x.points, lack = x.need.filter((q) => !known.has(q));
+    d.append(E('b', null, `${known.has(id) ? '✅ ' : ''}${x.name}`), E('small', null, x.desc));
+    if (t.world?.[id]) d.append(E('small', null, `はじめて身につけた人: ${t.world[id]}`));
+    if (!known.has(id)) { d.append(E('small', lack.length ? 'lack' : null, lack.length ? `先に: ${lack.map((q) => TE[q].name).join('・')}` : `材料 (はじめだけ): ${useText(x.cost)} · ${pr?.points || 0} / ${need}`)); r.append(d, btn('研究する', () => sendWs({ t: 'study', tech: id }), lack.length > 0)); }
+    else r.append(d);
+    box.append(r);
+  }
+  box.append(E('p', 'empty', '川べりに立つと「粘土を掘る」(E) ができます'));
+}
+function renderCo(box) {
+  const c = soc.co; box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit}`));
+  if (!c) return box.append(E('p', 'empty', 'よみこみ中…'));
+  if (!c.co) {
+    if (c.invite) { const r = E('div', 'rc'); r.append(E('div', null, `「${c.invite.name}」から招待されています (${c.invite.from})`), btn('入る', () => sendWs({ t: 'co_join' }))); box.append(r); }
+    box.append(E('h3', null, `会社を作る (${CO_.fee} ${EC.unit})`)); const f = E('div', 'it'), nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = CO_.nameMax; nm.placeholder = '会社の名前'; nm.style.cssText = 'flex:1;font:inherit;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff';
+    f.append(nm, btn('作る', () => sendWs({ t: 'co_found', name: nm.value }))); box.append(f, E('p', 'empty', '会社にはお金と物を入れておけます。代表は社員の役目 (管理者・社員) と給料 (ゲームの 1 日ごと) を決められます')); return;
+  }
+  const co = c.co, boss = co.role === 'owner' || co.role === 'manager';
+  box.append(E('h3', null, `「${co.name}」 · あなたは${CO_.roles[co.role]}`), E('div', null, `会社のお金 ${co.money} ${EC.unit}`));
+  const items = Object.entries(co.items || {}); box.append(E('div', 'empty', items.length ? '倉庫: ' + items.map(([k, n]) => `${I[k]?.name || k}×${n}`).join('・') : '倉庫は空です'));
+  const f = E('div', 'it'); f.style.flexWrap = 'wrap'; const mon = numInput(0, 0, 1e6), sel = itemSelect(true), n = numInput(1, 1, 999);
+  f.append(mon, E('span', null, EC.unit), sel, n, btn('入れる', () => sendWs({ t: 'co_deposit', money: parseInt(mon.value, 10) || 0, item: sel.value || null, n: parseInt(n.value, 10) || 0 }))); box.append(f);
+  if (boss) { const g = E('div', 'it'); g.style.flexWrap = 'wrap'; const mo = numInput(0, 0, 1e6), s2 = document.createElement('select'); s2.style.cssText = 'font:inherit;padding:4px;border-radius:6px'; s2.append(new Option('(物なし)', '')); for (const [k, v] of items) s2.append(new Option(`${I[k]?.name} (${v})`, k)); const n2 = numInput(1, 1, 999);
+    g.append(mo, E('span', null, EC.unit), s2, n2, btn('取り出す', () => sendWs({ t: 'co_withdraw', money: parseInt(mo.value, 10) || 0, item: s2.value || null, n: parseInt(n2.value, 10) || 0 })), btn('蔵に売る', () => s2.value && sendWs({ t: 'co_sell', item: s2.value, n: parseInt(n2.value, 10) || 0 }))); box.append(g); }
+  box.append(E('h3', null, '社員'));
+  for (const mbr of co.members) { const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, mbr.name), E('small', null, `${CO_.roles[mbr.role]} · 給料 ${mbr.salary} ${EC.unit}/日`)); r.append(d);
+    if (co.role === 'owner' && mbr.role !== 'owner') { const rs = document.createElement('select'); rs.append(new Option('社員', 'member'), new Option('管理者', 'manager')); rs.value = mbr.role; const sal = numInput(mbr.salary, 0, CO_.salaryMax); r.append(rs, sal, btn('決める', () => sendWs({ t: 'co_role', id: mbr.id, role: rs.value, salary: parseInt(sal.value, 10) || 0 })), btn('はずす', () => sendWs({ t: 'co_kick', id: mbr.id }))); }
+    box.append(r); }
+  box.append(E('p', 'empty', '近くの人を招待するには、その人と話して「会社に誘う」'));
+  box.append(co.role === 'owner' ? btn('会社をたたむ', () => { if (confirm('会社をたたみますか？ お金と倉庫の物はあなたにもどります')) sendWs({ t: 'co_dissolve' }); }) : btn('会社をやめる', () => sendWs({ t: 'co_leave' })));
+}
+function renderFamily(box) {
+  const f = soc.family; if (!f) return box.append(E('p', 'empty', 'よみこみ中…'));
+  if (f.parents?.length) box.append(E('div', null, `親: ${f.parents.join('・')}`));
+  if (f.proposal) { const r = E('div', 'rc'); r.append(E('div', null, `${f.proposal} から結婚の申しこみ`), btn('受ける', () => sendWs({ t: 'propose_answer', ok: true })), btn('断る', () => sendWs({ t: 'propose_answer', ok: false }))); box.append(r); }
+  box.append(E('h3', null, '家族'));
+  if (!f.spouse) box.append(E('p', 'empty', `結婚は ${DATA.FAMILY.marryAge} 歳から。相手と話して「結婚を申しこむ」`));
+  else {
+    box.append(E('div', null, `💍 ${f.spouse.name} と結婚している`));
+    for (const k of f.kids || []) box.append(E('div', 'it', `👶 ${k.name}${k.alive ? '' : ' (亡くなった)'}`));
+    if (f.canChild) { const r = E('div', 'it'), nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 12; nm.placeholder = '子どもの名前'; nm.style.cssText = 'flex:1;font:inherit;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff'; const sx = document.createElement('select'); sx.append(new Option('男の子', 'm'), new Option('女の子', 'f')); r.append(nm, sx, btn('子どもを授かる', () => sendWs({ t: 'child', name: nm.value, sex: sx.value }))); box.append(r, E('p', 'empty', '夫婦で近くにいるときに。ゲームの 1 週間に 1 人まで')); }
+    box.append(btn('離婚する', () => { if (confirm('離婚しますか？')) sendWs({ t: 'divorce' }); }));
+  }
+  box.append(E('h3', null, '遺言'), E('div', null, f.heir ? `すべてを ${f.heir} に残す` : '決めていません (配偶者 → 子ども の順に残る。いなければ蔵へ)'));
+  if (f.heir) box.append(btn('遺言を消す', () => sendWs({ t: 'will', sid: null })));
+  box.append(E('p', 'empty', '残したい人と話して「遺言でこの人に残す」'), E('div', null, `学び ${f.edu}`));
+}
+function renderNation(box) {
+  const nt = soc.nation; box.append(E('div', null, `💰 ${stats.money ?? 0} ${EC.unit}`)); if (!nt) return box.append(E('p', 'empty', 'よみこみ中…'));
+  if (!nt.nation) {
+    box.append(E('h3', null, '国'));
+    for (const x of nt.list || []) { const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, x.name), E('small', null, `${x.members} 人 · 長 ${x.leader || 'なし'} · 税 ${x.tax}%`)); r.append(d, btn('入る', () => sendWs({ t: 'nat_join', id: x.id }))); box.append(r); }
+    if (!(nt.list || []).length) box.append(E('p', 'empty', 'まだ国はありません'));
+    box.append(E('h3', null, `国をおこす (${NA_.fee} ${EC.unit})`)); const f = E('div', 'it'), nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = NA_.nameMax; nm.placeholder = '国の名前'; nm.style.cssText = 'flex:1;font:inherit;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff';
+    f.append(nm, btn('おこす', () => sendWs({ t: 'nat_found', name: nm.value }))); box.append(f); return;
+  }
+  const n = nt.nation; box.append(E('h3', null, `「${n.name}」`), E('div', null, `長: ${n.leader || 'なし'}${n.isLeader ? ' (あなた)' : ''} · 国のお金 ${n.money} ${EC.unit} · 税 ${n.tax}% (市場・蔵で売れた額から)`), E('div', 'empty', '法律: ' + (Object.entries(NA_.laws).filter(([k]) => n.laws?.[k]).map(([, v]) => v).join('・') || 'なし')));
+  box.append(E('h3', null, '選挙 (ゲームの 1 週間ごとに、いちばん票の多い人が長になる)'));
+  for (const mbr of n.members) { const v = n.tally?.find((x) => x.id === mbr.id); const r = E('div', 'it'); r.append(E('span', 'nm', mbr.name), E('span', 'ct', `${v?.n || 0} 票`), btn('投票', () => sendWs({ t: 'vote', id: mbr.id }))); if (n.isLeader) { const a = numInput(5, 1, 1e6); r.append(a, btn('国のお金を渡す', () => sendWs({ t: 'nat_grant', id: mbr.id, amount: parseInt(a.value, 10) || 0 }))); } box.append(r); }
+  if (n.isLeader) {
+    box.append(E('h3', null, '長の仕事: 税と法律'));
+    const f = E('div', 'it'); f.style.flexWrap = 'wrap'; const tax = numInput(n.tax, 0, NA_.taxMax), boxes = {};
+    f.append(E('span', null, '税 %'), tax); for (const [k, v] of Object.entries(NA_.laws)) { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!n.laws?.[k]; boxes[k] = c; l.append(c, document.createTextNode(v)); l.style.cssText = 'display:flex;gap:3px;align-items:center;font-size:12px'; f.append(l); }
+    f.append(btn('決める', () => sendWs({ t: 'nat_policy', tax: parseInt(tax.value, 10) || 0, laws: Object.fromEntries(Object.entries(boxes).map(([k, c]) => [k, c.checked])) }))); box.append(f);
+    box.append(E('h3', null, '裁き (国の人がかかわった事件)'));
+    if (!n.crimes?.length) box.append(E('p', 'empty', '裁く事件はありません'));
+    for (const c of n.crimes || []) { const r = E('div', 'rc'), d = E('div'); d.append(E('b', null, `${{ murder: '殺人', assault: '暴行', theft: '盗み' }[c.kind]}: ${c.criminal} → ${c.victim}`), E('small', null, `見た人 ${c.witnesses} 人`)); const s = document.createElement('select'); s.append(new Option('罰金', 'fine'), new Option('牢屋 (分)', 'jail'), new Option('追放', 'exile'), new Option('許す', 'pardon')); const a = numInput(10, 1, 9999); r.append(d, s, a, btn('裁く', () => sendWs({ t: 'judge', id: c.id, sentence: s.value, amount: parseInt(a.value, 10) || 0 }))); box.append(r); }
+  }
+  box.append(btn('国をはなれる', () => { if (confirm('国をはなれますか？')) sendWs({ t: 'nat_leave' }); }));
+}
+// 死んだとき: 一生のまとめ → 生まれ変わる
+async function showDeath(sm) {
+  playing = false; if (document.pointerLockElement) document.exitPointerLock();
+  const box = E('div'); box.className = 'screen'; box.id = 'dead'; box.style.zIndex = 60; const inner = E('div'); box.append(inner);
+  inner.append(E('h1', 'title', '永眠'), E('div', 'sub', `${sm.name} · ${sm.age} 歳 · ${sm.causeText}${sm.killer ? ` (${sm.killer})` : ''}`));
+  const pn = E('div', 'panel'); pn.append(E('div', null, `第 ${sm.gen} 世代 · ${sm.era}`), E('div', null, `残したお金 ${sm.money} ${EC.unit} → ${sm.heir || '蔵へ'}`), E('div', null, `建てたもの ${sm.builds}`));
+  if (sm.firsts?.length) pn.append(E('div', null, `世界ではじめて: ${sm.firsts.join('・')}`)); inner.append(pn);
+  const form = E('div', 'panel'); form.append(E('b', null, '生まれ変わる (6 歳から)'));
+  const nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 12; nm.placeholder = '新しい名前'; nm.style.cssText = 'width:100%;font:inherit;font-size:16px;padding:8px;margin:6px 0;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff';
+  const sx = document.createElement('select'); sx.append(new Option('男', 'm'), new Option('女', 'f')); const fam = document.createElement('select'); fam.append(new Option('どの家にも入らない', ''));
+  try { const r = await api('/families'); for (const f of r.families || []) fam.append(new Option(`${f.name}に生まれる`, f.id)); } catch {}
+  const err = E('p'); err.style.color = '#ff8787';
+  form.append(nm, sx, document.createElement('br'), fam, err, btn('生まれる', async () => { try { await api('/char', { method: 'POST', body: { name: nm.value.trim(), sex: sx.value, look: draft.look, family: fam.value ? Number(fam.value) : undefined } }); location.reload(); } catch (e) { err.textContent = e.message; } }));
+  inner.append(form);
+  try { const r = await api('/lives'); const lv = E('div', 'panel'); lv.append(E('b', null, 'これまでの人生')); for (const l of r.lives || []) lv.append(E('div', null, `第 ${l.gen} 世代 ${l.name} · ${l.age ?? '?'} 歳 · ${({ starvation: '飢え', murder: '殺された', old: '老衰' })[l.cause] || l.cause}${l.firsts?.length ? ' · 発明: ' + l.firsts.join('・') : ''}`)); inner.append(lv); } catch {}
+  document.body.append(box);
+}
+function socTalkButtons(m, r, end) {
+  const row = E('div'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;width:100%';
+  row.append(btn('結婚を申しこむ', () => { sendWs({ t: 'propose', sid: m.sid }); end(); }), btn('遺言でこの人に残す', () => { if (confirm(`${m.name} にすべてを残しますか？`)) sendWs({ t: 'will', sid: m.sid }); end(); }), btn('会社に誘う', () => { sendWs({ t: 'co_invite', sid: m.sid }); end(); }));
+  const known = (soc.tech?.known || []); if (known.length) { const s = document.createElement('select'); s.style.cssText = 'font:inherit;padding:4px;border-radius:6px'; for (const k of known) s.append(new Option(TE[k].name, k)); row.append(s, btn('教える', () => { sendWs({ t: 'teach', sid: m.sid, tech: s.value }); end(); })); }
+  const bad = E('div'); bad.style.cssText = 'display:flex;gap:6px;margin-top:6px;width:100%;justify-content:flex-end';
+  bad.append(btn('⚠️ 盗む', () => { sendWs({ t: 'steal', sid: m.sid }); end(); }), btn('⚠️ おそう', () => { if (confirm(`${m.name} をおそいますか？ (見られると罪になります)`)) { sendWs({ t: 'attack', sid: m.sid }); end(); } }));
+  r.after(row, bad);
+}
+function onSoc(m) {
+  if (m.t === 'tech' || m.t === 'co' || m.t === 'family' || m.t === 'nation') { soc[m.t] = m; if (m.t === 'tech' && m.era) eraName = m.era; if (!$('#inv').hidden) renderInv(); return true; }
+  if (m.t === 'era') { eraName = m.era; lastClockMin = -1; return true; }
+  if (m.t === 'news') { feedNews(m.text, m.big); if (/時代/.test(m.text)) sendWs({ t: 'soc' }); return true; }
+  if (m.t === 'propose') { toast(`${m.name} から結婚の申しこみ (持ち物 → 家族)`); return true; }
+  if (m.t === 'hit') { const o = others.get(m.to); if (o) o.hurtT = 0.4; const f = others.get(m.from); if (f) f.actT = 0.5; if (m.to === you) { document.body.animate([{ boxShadow: 'inset 0 0 120px rgba(255,0,0,.6)' }, { boxShadow: 'inset 0 0 0 rgba(255,0,0,0)' }], 500); } return true; }
+  if (m.t === 'death') { feed(m.text); const o = others.get(m.sid); if (o) { o.deadT = 60; others.delete(m.sid); corpses.push(o); } return true; }
+  if (m.t === 'dead') { showDeath(m.summary); return true; }
+  return false;
+}
+const corpses = []; // 亡くなった人はしばらく横たわる
+function socFrame(dt, now) { for (let i = corpses.length - 1; i >= 0; i--) { const o = corpses[i]; o.deadT -= dt; animPerson(o, dt, 4, now); if (o.tag) o.tag.visible = false; if (o.deadT <= 0) { scene.remove(o.g); corpses.splice(i, 1); } } }
 function onM5(m) {
+  if (onSoc(m)) return true;
   if (m.t === 'talk') { showTalk(m); return true; }
   if (m.t === 'staff') { staff = m.list || []; if (!$('#inv').hidden) renderInv(); return true; }
   if (m.t === 'npcs') { npcSids = new Set(m.sids); return true; }
@@ -622,6 +758,7 @@ function onWelcomeM3(m) {
   $('#bagbtn').hidden = false;
 }
 function m3Frame(dt, now) {
+  socFrame(dt, now);
   if (npcSids) updateNpcMarks();
   if (playing && now - lastTargetAt > 150) { lastTargetAt = now; target = findTarget(); renderPrompt(); }
   updatePlace(); updateFires(now);
