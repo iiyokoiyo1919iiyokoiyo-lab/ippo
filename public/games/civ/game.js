@@ -281,7 +281,7 @@ function connect() {
     else if (m.t === 'pong') { if (m.id && pingAt.has(m.id)) { const rt = Date.now() - pingAt.get(m.id); pingAt.delete(m.id); offset = m.now + rt / 2 - Date.now(); } }
   };
   ws.onclose = (e) => {
-    if (e.code === 4004) return; // キャラがいない (作る画面へ)
+    if (e.code === 4004 || e.code === 4005) return; // キャラがいない (作る画面へ) / 亡くなった (永眠の画面)
     if (e.code === 4000) { playing = false; $('#center').classList.remove('hide'); $('#status').textContent = 'ほかの画面で開きました'; const b = $('#start'); b.disabled = false; b.textContent = 'ここで開く'; b.onclick = () => { b.disabled = true; connect(); }; return; }
     you = null; $('#status').textContent = '接続が切れました。つなぎ直しています…'; setTimeout(connect, 1500);
   };
@@ -690,7 +690,8 @@ function renderNation(box) {
 // 死んだとき: 一生のまとめ → 生まれ変わる
 async function showDeath(sm) {
   playing = false; if (document.pointerLockElement) document.exitPointerLock();
-  const box = E('div'); box.className = 'screen'; box.id = 'dead'; box.style.zIndex = 60; const inner = E('div'); box.append(inner);
+  $('#create')?.classList.add('hide'); $('#center')?.classList.add('hide'); $('#inv').hidden = true; $('#talk')?.remove();
+  const box = E('div'); box.className = 'screen'; box.id = 'dead'; box.style.zIndex = 60; box.style.background = 'radial-gradient(ellipse at 50% 40%,rgba(20,14,10,.88),rgba(5,4,3,.97))'; const inner = E('div'); box.append(inner);
   inner.append(E('h1', 'title', '永眠'), E('div', 'sub', `${sm.name} · ${sm.age} 歳 · ${sm.causeText}${sm.killer ? ` (${sm.killer})` : ''}`));
   const pn = E('div', 'panel'); pn.append(E('div', null, `第 ${sm.gen} 世代 · ${sm.era}`), E('div', null, `残したお金 ${sm.money} ${EC.unit} → ${sm.heir || '蔵へ'}`), E('div', null, `建てたもの ${sm.builds}`));
   if (sm.firsts?.length) pn.append(E('div', null, `世界ではじめて: ${sm.firsts.join('・')}`)); inner.append(pn);
