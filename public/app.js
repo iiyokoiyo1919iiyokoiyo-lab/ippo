@@ -4184,6 +4184,7 @@ async function viewBattle(params) {
     : e.k === 'morale' ? `${e.p === you ? '' : '相手の'}${e.card}がたおれ、${e.p === you ? '味方' : '相手'}の士気が上がった！🔥 (攻撃 1.4 倍・防御 1.3 倍)`
     : e.k === 'sermon' ? `${name(e.p, e.card)}の説教！ 📢${e.to !== null ? ` ${e.p === you ? '相手の' : ''}${e.target}の攻撃力が ${e.from} → ${e.to} に下がった` : ` (${e.p === you ? '相手の' : ''}${e.target}はもう説教ずみ)`}${e.cured.length ? `。${e.cured.join('・')}の毒が治った` : ''}`
     : e.k === 'hit' && e.tyrantPierce ? `🗡️ ${name(e.p, e.card)}のつらぬく！ 絶対権力をつらぬいて ${e.target}に ${e.dmg} ダメージ`
+    : e.k === 'guts' ? `🔥 ${e.p === you ? '' : '相手の'}${e.bench ? '控えの' : ''}${e.card}は「不屈」で HP 1 で耐えた！`
     : e.k === 'immune' ? `👔 ${e.p === you ? '' : '相手の'}${e.card}の絶対権力！ ダメージを受けない`
     : e.k === 'tyrantdown' ? `🧬💥 DNA を取り出されて、${e.p === you ? '' : '相手の'}${e.card}は絶対権力を失った！ ダメージが通るようになった`
     : e.k === 'deathsong' ? `🎤💀 ${name(e.p, e.card)}の死の歌声─一方的な愛─！ ${e.p === you ? '相手の' : ''}${e.target}は呪われた… (このターンに${e.p === you ? '' : '相手の'}${e.card}を倒すと道連れ)`
@@ -4275,6 +4276,7 @@ async function viewBattle(params) {
         t += 160;
       } else if (e.k === 'hit') {
         setTimeout(() => {
+          if (e.card === '断罪カッター ザンテツ' && !e.bench) overlayFx('zt-slash' + (e.p === you ? ' to-foe' : ' to-me'), '<i></i><i class="b"></i>', 700, e.p === you ? 'top' : 'bottom'); // ザンテツのこうげき: 赤い斬撃
           replay(el(e.p), 'lunge'); replay(el(1 - e.p), e.dmg >= 100 ? 'hurt big' : 'hurt');
           pop(1 - e.p, `-${e.dmg}`, e.eff === 'good' ? 'dmg crit' : 'dmg');
           if (e.eff === 'good') pop(1 - e.p, 'こうかばつぐん！', 'tag');
@@ -4288,6 +4290,18 @@ async function viewBattle(params) {
           overlayFx('cb-gslash' + (e.p === you ? ' to-foe' : ' to-me'), '<i></i><i></i><i></i><b>疾風斬り！</b>', 1300, e.p === you ? 'top' : 'bottom');
         }, t);
         t += 650;
+      }
+      else if (e.k === 'skill' && e.id === 'zanmetsu') { // 斬滅・一閃: 暗転 → 3 本の斬撃 → 「斬」の字 → ひび → 画面がゆれる
+        setTimeout(() => {
+          replay(el(e.p), 'charge'); pop(e.p, e.skill, 'skill zan');
+          overlayFx('zt-fx' + (e.p === you ? ' to-foe' : ' to-me'), '<span class="zt-dark"></span><i class="s1"></i><i class="s2"></i><i class="s3"></i><span class="zt-crack"></span><b>斬</b><em>斬滅・一閃</em><span class="zt-sparks">' + '<u></u>'.repeat(14) + '</span>', 1800);
+          setTimeout(() => box() && replay(box(), 'shake'), 620);
+        }, t);
+        t += 1150;
+      }
+      else if (e.k === 'guts') { // 不屈: 金の光の柱と「HP 1」
+        setTimeout(() => { overlayFx('zt-guts', '<span></span><b>不屈</b><em>HP 1 で耐えた！</em>', 1500, e.p === you ? 'bottom' : 'top'); pop(e.p, 'HP 1', 'tag'); replay(el(e.p), 'charge'); }, t);
+        t += 900;
       }
       else if (e.k === 'skill' && e.id === 'thunder') { // 落雷: 画面が光って、相手の盤面に稲妻が落ちる
         setTimeout(() => {

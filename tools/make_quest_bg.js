@@ -206,8 +206,30 @@ ${merlons}
 </svg>`;
 }
 
+// 断罪の刃 (ザンテツ): 赤い月の夜の処刑場。黒い裁断台と、空を切りさく赤い斬撃の跡・火花
+function zanba() {
+  const r = rng(9031);
+  const sparks = Array.from({ length: 60 }, () => { const x = r() * W, y = 160 + r() * 520, l = 4 + r() * 12, a = r() * 6.28; return `<path d="M${f(x)},${f(y)} l${f(Math.cos(a) * l)},${f(Math.sin(a) * l)}" stroke="${r() < 0.5 ? '#ffd43b' : '#ff6b6b'}" stroke-width="${f(1 + r() * 2)}" opacity="${f(0.4 + r() * 0.6)}" stroke-linecap="round"/>`; }).join('');
+  const slashes = [[-40, 520, 680, 120, 18], [-20, 300, 640, 420, 10], [80, 700, 560, 240, 6]].map(([x1, y1, x2, y2, w]) => `<path d="M${x1},${y1} L${x2},${y2}" stroke="#ff2b2b" stroke-width="${w * 2.2}" opacity=".25" stroke-linecap="round"/><path d="M${x1},${y1} L${x2},${y2}" stroke="#fff5f5" stroke-width="${w * 0.5}" opacity=".9" stroke-linecap="round"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07070c"/><stop offset=".6" stop-color="#3a0b12"/><stop offset="1" stop-color="#140507"/></linearGradient>
+<radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc9c9"/><stop offset=".6" stop-color="#e03131"/><stop offset="1" stop-color="#e03131" stop-opacity="0"/></radialGradient>
+<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b30"/><stop offset="1" stop-color="#0b0b0d"/></linearGradient>
+</defs>
+<rect width="${W}" height="${H}" fill="url(#sky)"/>
+<circle cx="440" cy="170" r="120" fill="url(#moon)" opacity=".8"/><circle cx="440" cy="170" r="62" fill="#ffe3e3" opacity=".9"/>
+${slashes}
+<path d="M0,560 L120,520 L180,540 L300,500 L420,540 L520,510 L${W},540 V${H} H0Z" fill="#1a1a1f"/>
+<rect x="170" y="560" width="260" height="70" rx="6" fill="#343a40" stroke="#000" stroke-width="4"/><rect x="190" y="520" width="16" height="50" fill="#212529"/><rect x="394" y="520" width="16" height="50" fill="#212529"/>
+<path d="M200,520 L400,520 L380,500 L220,500Z" fill="#868e96" stroke="#000" stroke-width="3"/>
+<path d="M0,640 Q160,610 300,630 T${W},620 V${H} H0Z" fill="url(#ground)"/>
+${sparks}
+</svg>`;
+}
+
 fs.mkdirSync(OUT, { recursive: true });
-for (const [name, fn] of Object.entries({ 'raijin-night': raijinNight, starlight, suishinya, taika, ystage, shachou, yousai })) {
+for (const [name, fn] of Object.entries({ 'raijin-night': raijinNight, starlight, suishinya, taika, ystage, shachou, yousai, zanba })) {
   const svg = fn(); fs.writeFileSync(path.join(OUT, name + '.svg'), svg);
   console.log('作った:', `public/bg/${name}.svg`, svg.length, 'bytes');
 }

@@ -445,6 +445,26 @@
       // プレジデントあんどう (MR・おもい・社長命令): 黒と金の高級万年筆の社長。七三分けにサングラス、金のネクタイ、
       // うしろに金の後光と上がりつづけるグラフ。片手に「決裁」のはんこ
       // 要塞消しゴム ケシゴン (MR・おもい・鉄壁): 大きな白い消しゴムの城。青いスリーブ・ぎざぎざの胸壁・どっしりした顔
+      // 断罪カッター ザンテツ (MR・きる・斬滅・一閃): 黒と赤の大きなカッターナイフ。するどい刃が斜めにのび、鋭い目つき。
+      // うしろに赤い斬撃の軌跡と火花
+      zantetsu: () => {
+        const body = lg('ztb', [[0, '#495057'], [0.5, '#1c1c1f'], [1, '#000']], 1, 0), blade = lg('ztk', [[0, '#ffffff'], [0.45, '#ced4da'], [1, '#6c757d']], 0, 1), red = lg('ztr', [[0, '#ff6b6b'], [1, '#a51111']], 1, 0);
+        return `
+        <path d="M4,96 Q60,40 116,12" stroke="#ff2b2b" stroke-width="7" fill="none" opacity=".35" stroke-linecap="round"/>
+        <path d="M2,106 Q58,54 118,24" stroke="#ffd8d8" stroke-width="2" fill="none" opacity=".8" stroke-linecap="round"/>
+        <ellipse cx="60" cy="112" rx="40" ry="6" fill="#000" opacity=".2"/>
+        <g transform="rotate(-28 60 64)">
+          <path d="M70,18 L104,30 L70,46 Z" fill="${blade}" stroke="#343a40" stroke-width="1.6"/>
+          ${[0, 1, 2].map((i) => `<path d="M${78 + i * 8},${27 + i * 1.5} L${74 + i * 8},${41 - i * 1}" stroke="#868e96" stroke-width="1"/>`).join('')}
+          <rect x="16" y="22" width="58" height="22" rx="6" fill="${body}" stroke="#000" stroke-width="2"/>
+          <rect x="16" y="38" width="58" height="6" rx="2" fill="${red}"/>
+          ${[0, 1, 2, 3, 4].map((i) => `<rect x="${24 + i * 9}" y="24" width="4" height="6" rx="1" fill="#868e96"/>`).join('')}
+          <path d="M30,30 L40,33 M58,30 L48,33" stroke="#ff4d4d" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="37" cy="35" r="2.2" fill="#ff4d4d"/><circle cx="51" cy="35" r="2.2" fill="#ff4d4d"/>
+        </g>
+        ${[[96, 74], [104, 86], [88, 90], [110, 64]].map(([x, y], i) => `<path d="M${x},${y} l${3 + i},${-4 - i} M${x},${y} l${-4},${-2}" stroke="#ffd43b" stroke-width="1.6" stroke-linecap="round"/>`).join('')}
+        ${twinkle(18, 24, 4, '#ffe3e3')}${twinkle(104, 104, 3, '#ff8787')}`;
+      },
       keshigon: () => `
         <ellipse cx="60" cy="110" rx="48" ry="7" fill="#000" opacity=".18"/>
         <rect x="16" y="36" width="88" height="72" rx="8" fill="${lg('kgw', [[0, '#ffffff'], [1, '#ced4da']])}" stroke="#868e96" stroke-width="2"/>

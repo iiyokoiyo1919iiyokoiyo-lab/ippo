@@ -32,14 +32,15 @@ const SKILLS = {
   diary: { name: 'あの子の日記', desc: '味方全員の HP を 35% 回復して状態異常を治し、相手の場のカードに 1.2 倍のこうげき。HP 40% 以下なら自分は全回復 (バトルで 1 回だけ)' },
   buchigire: { name: 'ブチギレおばさん', desc: '相手の場のカードを道連れにして、自分も倒れる (ガード・バリア・絶対権力に関係なく)' },
   ironwall: { name: '鉄壁', desc: 'このターンのダメージを 0 にして、HP を 12% 回復する' },
+  zanmetsu: { name: '斬滅・一閃', desc: 'ガードと防御を無視して 2 倍の無属性こうげき (相性に関係なく同じダメージ)' },
   sweep: { name: '疾風斬り', desc: '相手の場のカードに 1.4 倍、控えのカードに 0.8 倍の無属性こうげき + 全員に毒 (毎ターン最大 HP の 8%・3 ターン)' },
 };
 // パッシブ (いつでも働く力)。morale = 士気: このカードが倒れると、生き残っている味方の攻撃 1.4 倍・防御 1.3 倍 (1 回だけ)
 // dogma = セントラルドグマ: このカードが控えで生きているあいだ、ターンの終わりに生きている味方全員の HP を最大 HP の 10% 回復
-const PASSIVES = { morale: { name: '士気', desc: 'たおれると、生き残っている味方の士気が上がり、攻撃 1.4 倍・防御 1.3 倍' }, hold: { name: 'もう離さない', desc: '自分を倒した相手を 50% で連れていく: そのターンの終わりに倒れる (ガード・バリア・絶対権力に関係なく)' }, knife: { name: 'ナイフ', desc: 'こうげきやわざでダメージを与えた相手を失血させる (毒と同じ: 毎ターン最大 HP の 8%・3 ターン)' }, dogma: { name: 'セントラルドグマ', desc: '控えで生きているあいだ、毎ターン味方全員の HP を最大 HP の 10% 回復' } };
+const PASSIVES = { morale: { name: '士気', desc: 'たおれると、生き残っている味方の士気が上がり、攻撃 1.4 倍・防御 1.3 倍' }, hold: { name: 'もう離さない', desc: '自分を倒した相手を 50% で連れていく: そのターンの終わりに倒れる (ガード・バリア・絶対権力に関係なく)' }, knife: { name: 'ナイフ', desc: 'こうげきやわざでダメージを与えた相手を失血させる (毒と同じ: 毎ターン最大 HP の 8%・3 ターン)' }, dogma: { name: 'セントラルドグマ', desc: '控えで生きているあいだ、毎ターン味方全員の HP を最大 HP の 10% 回復' } , guts: { name: '不屈', desc: '倒されるダメージを受けても、1 回だけ HP 1 で耐える' } };
 const DOGMA_RATE = 0.1;
 const MORALE_ATK = 1.4, MORALE_DEF = 1.3;
-const CARD_PASSIVE = { tadokoro: 'morale', suetsugu: 'dogma', yumiko: 'knife', yumiko2048: 'hold' };
+const CARD_PASSIVE = { tadokoro: 'morale', suetsugu: 'dogma', yumiko: 'knife', yumiko2048: 'hold', zantetsu: 'guts' };
 // レア度とレベルで強くなる: R +4% / SR +8% / SSR +12%、レベル 1 つにつき +2% (Lv15 で +28%)。
 // この強さなら、はじめのデッキでも SSR のデッキに 1〜2 割は勝てる (作戦と相性で逆転できる) ことをシミュレーションで確かめた。
 // カードの基本の強さは、同じレア度どうしの 1 対 1 で勝率がほぼ 50% になるよう調整してある
@@ -138,6 +139,7 @@ const CARD_LIST = [
   ['nakanoooe', '中大兄皇子', '👑', 'MR', 'heavy', 92, 16, 18, 8, 'taika'],
   ['yhime', 'Y', '🎤', 'MR', 'wrap', 84, 17, 12, 14, 'deathsong'],
   ['keshigon', '要塞消しゴム ケシゴン', '🧱', 'MR', 'heavy', 230, 3, 40, 2, 'ironwall'], // MR: 高難易度クエスト「ケシゴン要塞」(2026-11-27 8:00〜) のクリア報酬。体力と防御がけた外れ・攻撃はほぼ 0
+  ['zantetsu', '断罪カッター ザンテツ', '🗡️', 'MR', 'cut', 70, 40, 6, 15, 'zanmetsu'], // MR: 高難易度クエスト「断罪の刃」(2026-12-01 8:00〜) のクリア報酬。攻撃力がけた外れ・防御は低い・パッシブ「不屈」(1 回だけ HP 1 で耐える)
   ['ando', 'プレジデントあんどう', '👔', 'MR', 'heavy', 96, 18, 15, 9, 'order'], // MR: 高難易度クエスト「社長室の決戦」のクリア報酬 (2026-11-22 12:00 から)。社長の万年筆。クエストのボスのときだけ「絶対権力」 // MR: 高難易度クエスト「Y降臨」のクリア報酬 (2026-11-22 8:00 から)。歌姫にあこがれる歌のへたなマイク。わざ「死の歌声─一方的な愛─」 // MR: 高難易度クエスト「大化の改新」のクリア報酬 (2026-11-20 23:30 から)。硯 (すずり) の皇子。かたくて攻撃もそこそこ
 ];
 // ガチャに出ないレア度 (クエストの報酬など) の能力の倍率
@@ -147,7 +149,7 @@ const CARDS = Object.fromEntries(CARD_LIST.map(([id, name, emoji, rarity, type, 
 const BY_RARITY = Object.fromEntries(Object.keys(RARITY).map((r) => [r, CARD_LIST.filter((c) => c[3] === r).map((c) => c[0])]));
 // ---------- 新キャラの登場日時 (この時刻より前は、ガチャにも図鑑にも出さない。端末にも送らない) ----------
 // テストのときは環境変数 CB_RELEASE_<ID> (ミリ秒の時刻) で上書きできる
-const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */ }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
+const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */, zantetsu: Date.parse('2026-12-01T08:00:00+09:00') }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
 // まとめて追加したキャラ (1 体ずつではなく、まとめて 1 回だけお知らせする)
 const BULK_RELEASES = [
   { id: 'mega-2026-11', name: '新キャラ 50 体 大量追加', at: Date.parse('2026-11-19T23:30:00+09:00'), ids: ["crayon", "cutter", "sharpener", "binder", "envelope", "stamp", "inkpad", "clipboard", "highlighter", "brush", "palette", "calc", "notecard", "masking", "ballpen", "punch", "bookmark", "lead", "dust", "tapecut", "fudebako", "drafting", "colors", "sketch", "magnet", "whiteboard", "abacus", "inkbottle", "quill", "label", "gluestick", "calendar", "lamp", "clock", "setsquare", "origami", "seal", "diary", "sensu", "gem", "rainbowpen", "meteorruler", "sumiryu", "crystal", "gyokuji", "phoenix", "galaxy", "raimei", "hyoketsu", "sakura"] },
@@ -274,6 +276,9 @@ function pull(n, pity, rnd = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32, now =
 
 // ---------- 対戦の判定 (同じ入力なら同じ結果になる純粋な関数。乱数は外から渡す) ----------
 const IRONWALL_HEAL = 0.12; // ケシゴンのわざ「鉄壁」の回復
+const ZANMETSU_POWER = 2; // ザンテツのわざ「斬滅・一閃」
+// パッシブ「不屈」(ザンテツ): 倒されるダメージを受けても、1 回だけ HP 1 で耐える (こうげき・流星・毒。道連れ・相打ち・連れていかれるは別)
+const gutsSave = (c, dmg) => { if (c.passive !== 'guts' || c.gutsUsed || c.hp <= 1 || dmg < c.hp) return false; c.gutsUsed = true; return true; };
 const TAKEN_DMG = 3; // 連れていかれたカードが受けるダメージ (最大 HP の 300%)
 const HOLD_CHANCE = 0.5; // 2048年のユミコのパッシブ「もう離さない」: 倒した相手を連れていく確率
 const DIARY = { heal: 0.35, full: 0.4, fullMax: 1, power: 1.2 }; // 2048年のユミコの「あの子の日記」(ぶっ壊れ)
@@ -352,9 +357,11 @@ function resolveTurn(state, acts, rnd) {
     if (!opt.pierce) dmg = Math.round(dmg * g);
     if (tyr) dmg = Math.max(1, Math.round(dmg * TYRANT_PIERCE)); // つらぬく: 絶対権力をつらぬく
     dmg = Math.min(dmg, foe.hp);
+    const gutsHit = gutsSave(foe, dmg); if (gutsHit) dmg = foe.hp - 1; // パッシブ「不屈」: 1 回だけ HP 1 で耐える
     foe.hp -= dmg;
     const wasLoved = foe.hp <= 0 && loved.get(me) === foe; // 一方的な愛: 歌を受けた me が、歌った foe をこのターンに倒した
     ev.push({ k: 'hit', p, card: me.name, target: foe.name, dmg, ...(tyr ? { tyrantPierce: true } : {}), eff: tm > 1 ? 'good' : tm < 1 ? 'bad' : '', guarded: !opt.pierce && g < 1, bench, typeless: !!opt.typeless });
+    if (gutsHit) ev.push({ k: 'guts', p: o, card: foe.name, bench });
     if (foe.hp > 0 && CARD_PASSIVE[me.id] === 'knife' && !immune(foe)) { const again = foe.poison > 0 && foe.bleed; foe.poison = POISON_TURNS; foe.bleed = true; if (!again) ev.push({ k: 'bleed', p: o, card: foe.name, by: me.name, bench }); } // パッシブ「ナイフ」: 失血 (毒と同じ)
     if (foe.hp <= 0 && foe.passive === 'hold' && me.hp > 0 && !(me.taken > 0) && rnd() < HOLD_CHANCE) { me.taken = 1; ev.push({ k: 'hold', p, card: me.name, by: foe.name }); } // パッシブ「もう離さない」: 倒した相手に「連れていかれる」印
     if (foe.hp <= 0) ev.push({ k: 'ko', p: o, card: foe.name, bench });
@@ -389,7 +396,8 @@ function resolveTurn(state, acts, rnd) {
         const o = 1 - p, got = [], act0 = sides[o].active;
         sides[o].cards.forEach((c, i) => { if (c.hp > 0) { hit(p, i === act0 ? SWEEP_ACTIVE : SWEEP_BENCH, { target: i, typeless: true }); if (c.hp > 0) { c.poison = POISON_TURNS; c.bleed = false; got.push(c.name); } } });
         if (got.length) ev.push({ k: 'poisoned', p: o, cards: got });
-      } else if (me.skill === 'thunder') hit(p, THUNDER_POWER, { typeless: true }); // 落雷: 2.3 倍の無属性こうげき
+      } else if (me.skill === 'zanmetsu') hit(p, ZANMETSU_POWER, { pierce: true, typeless: true }); // 斬滅・一閃: ガードと防御を無視して 2 倍の無属性こうげき
+      else if (me.skill === 'thunder') hit(p, THUNDER_POWER, { typeless: true }); // 落雷: 2.3 倍の無属性こうげき
       else if (me.skill === 'sermon') { // 説教: 相手の場のカードの攻撃力を 0.6 倍 (1 枚につき 1 回) + 味方全員の毒を治す
         const o = 1 - p, foe = sides[o].cards[sides[o].active];
         let from = null;
@@ -463,9 +471,9 @@ function resolveTurn(state, acts, rnd) {
     if (i >= 0) {
       const c = sides[p].cards[i];
       if (immune(c)) { ev.push({ k: 'immune', p, card: c.name }); if (m.left <= 0) sides[p].meteor = null; return; }
-      const dmg = Math.min(c.hp, Math.max(1, Math.round(c.maxHp * METEOR_RATE)));
+      let dmg = Math.min(c.hp, Math.max(1, Math.round(c.maxHp * METEOR_RATE))); const gm = gutsSave(c, dmg); if (gm) dmg = c.hp - 1;
       c.hp -= dmg;
-      ev.push({ k: 'meteor', p, card: c.name, dmg, left: m.left });
+      ev.push({ k: 'meteor', p, card: c.name, dmg, left: m.left }); if (gm) ev.push({ k: 'guts', p, card: c.name, bench: i !== sides[p].active });
       if (c.hp <= 0) { c.poison = 0; ev.push({ k: 'ko', p, card: c.name, bench: i !== sides[p].active }); }
     }
     if (m.left <= 0) sides[p].meteor = null;
@@ -475,8 +483,8 @@ function resolveTurn(state, acts, rnd) {
     sides[p].cards.forEach((c, i) => {
       if (!(c.poison > 0) || c.hp <= 0) return;
       if (immune(c)) { c.poison--; return; } // 絶対権力: 毒も効かない
-      const dmg = Math.min(c.hp, Math.max(1, Math.round(c.maxHp * POISON_RATE)));
-      c.hp -= dmg; c.poison--;
+      let dmg = Math.min(c.hp, Math.max(1, Math.round(c.maxHp * POISON_RATE))); const gp = gutsSave(c, dmg); if (gp) dmg = c.hp - 1;
+      c.hp -= dmg; c.poison--; if (gp) ev.push({ k: 'guts', p, card: c.name, bench: i !== sides[p].active });
       ev.push({ k: 'poison', p, card: c.name, dmg, left: c.poison, bench: i !== sides[p].active, bleed: !!c.bleed }); if (!c.poison) c.bleed = false;
       if (c.hp <= 0) { c.poison = 0; ev.push({ k: 'ko', p, card: c.name, bench: i !== sides[p].active }); }
     });
@@ -658,7 +666,7 @@ function monCardBase(m) {
   return { rarity, limited, type: MONCARD_TYPE[m.type] || 'cut', skill: MONCARD_SKILL[m.type] || 'power', hp: st('hp'), atk: st('atk'), def: st('def'), spd: st('spd') };
 }
 // キャラ専用のわざ (馬には付けない): 疾風斬り = 疾風剣士ハサミ丸、スターライトマーチ = 星キャンディー
-const EXCLUSIVE_SKILLS = ['sweep', 'starlight', 'venom', 'thunder', 'sermon', 'taika', 'dna', 'deathsong', 'order', 'buchigire', 'diary', 'ironwall'];
+const EXCLUSIVE_SKILLS = ['sweep', 'starlight', 'venom', 'thunder', 'sermon', 'taika', 'dna', 'deathsong', 'order', 'buchigire', 'diary', 'ironwall', 'zanmetsu'];
 // すでに専用わざが付いてしまった馬は、ふつうのわざ (ランダム) に付け直す (起動時に 1 回だけ。能力はそのまま)
 const HORSE_SKILL_FIX = `UPDATE card_horses SET skill = CASE abs(random()) % 5 WHEN 0 THEN 'power' WHEN 1 THEN 'pierce' WHEN 2 THEN 'drain' WHEN 3 THEN 'heal' ELSE 'barrier' END
   WHERE skill IN ('sweep', 'starlight');`;
@@ -769,6 +777,15 @@ const QUESTS = [
     enemy: [['keshigon', 20], ['gyokuji', 20], ['chalk', 20]],
     titles: { 1: '要塞最速攻略🧱', 2: '要塞準最速攻略🧱' },
     start: Date.parse('2026-11-27T08:00:00+09:00'), end: Date.parse('2026-12-01T08:00:00+09:00') },
+  { id: 'zantetsu-2026', name: '断罪の刃', boss: '断罪カッター ザンテツ', emoji: '🗡️', reward: 'zantetsu', bg: 'zanba', hard: true, boost: 0.727, // tune_oni quest:zantetsu-2026 (2026-12-02 測定: Lv18 の SSR・MR で勝率 26.7%)
+    award: '断罪の刃、ついに折れる…！🗡️🗡️🗡️',
+    hint: '⚔️ 攻撃力お化け！ 一撃で倒されても「不屈」で 1 回耐える',
+    pr: 'ボスの断罪カッター ザンテツは、攻撃力がけた外れ。ふつうのこうげきでも大ダメージ、わざ「斬滅・一閃」はガードも防御も切りさく…！ さらにパッシブ「不屈」で、倒されるダメージを受けても 1 回だけ HP 1 で耐える。とどめは 2 回ささないと倒れない！',
+    text: '文房具の国の処刑場にあらわれた、黒い大カッター「ザンテツ」。一振りであらゆるものを断ち切る。倒したと思っても一度は立ち上がる。勝てば MR「断罪カッター ザンテツ」が仲間に！',
+    tip: 'ザンテツは攻撃力がとても高いかわりに防御は低い。先に動けるすばやいカードでたたみかけよう。「不屈」で 1 回は HP 1 で耐えるので、毒・失血・流星 (ターンの終わりのダメージ) で残りの 1 を削るのも手。「斬滅・一閃」はガードも防御も無視する 2 倍の無属性こうげきなので、使われたあとの 2 ターン (わざが使えない) がせめどき。HP が多いカードや回復で受けきるのもあり',
+    enemy: [['zantetsu', 20], ['meteorruler', 20], ['phoenix', 20]],
+    titles: { 1: '断罪の刃 最速攻略🗡️', 2: '断罪の刃 準最速攻略🗡️' },
+    start: Date.parse('2026-12-01T08:00:00+09:00'), end: Date.parse('2026-12-05T08:00:00+09:00') },
 ];
 if (Number(process.env.CB_QUEST_START)) Object.assign(QUESTS[0], { start: Number(process.env.CB_QUEST_START), end: Number(process.env.CB_QUEST_END) || QUESTS[0].end });
 // テスト用: CB_QUEST_<ID>_START / _END (ID は大文字、- は _)
