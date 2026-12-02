@@ -1,4 +1,4 @@
-// 神域ノ刻 競馬モデル — 乱数と能力抽選 (画面とは別。テストできる)。UMD
+// 神域ダービー (競馬) — 乱数と能力抽選 (画面とは別。テストできる)。UMD
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./hr-config.js'));
   else root.HR_DRAW = factory(root.HR_CONFIG);

@@ -1,6 +1,6 @@
-// 神域ノ刻 競馬モデルのテスト: node tools/horse_test.js
+// 神域ダービー (競馬) のテスト: node tools/horse_test.js
 // 設定ごとの能力の分布・能力の範囲・血統の継承・適性・脚質とペース・能力と着順の相関・実況と展開の一致・報酬・引退とランキング
-const P = '../public/games/pachinko/';
+const P = '../public/games/keiba/';
 const C = require(P + 'hr-config.js'), D = require(P + 'hr-draw.js'), H = require(P + 'hr-horse.js'), R = require(P + 'hr-race.js'), W = require(P + 'hr-reward.js');
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'OK  ' : 'NG  ') + msg); if (!cond) fails++; };

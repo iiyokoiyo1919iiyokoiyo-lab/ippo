@@ -1,4 +1,4 @@
-/* 神域ノ刻 競馬モデル — 黒・紺・金の高級感 + 競馬場 */
+/* 神域ダービー (競馬) — 黒・紺・金の高級感 + 競馬場 */
 .hr{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;color:#f4f0ff;overflow:hidden;
   background:linear-gradient(180deg,#0a1230 0%,#070b1e 40%,#05030c 100%);--g1:#ffe39a;--g2:#e8c060;--g3:#8a5a10;--nv:#0e1a44}
 .hr[hidden]{display:none!important}

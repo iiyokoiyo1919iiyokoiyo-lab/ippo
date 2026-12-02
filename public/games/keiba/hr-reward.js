@@ -1,4 +1,4 @@
-// 神域ノ刻 競馬モデル — 報酬 (着順 → ゲームの中の玉)。数字は hr-config.js の REWARD・G1_BONUS・ENTRY_COST。UMD
+// 神域ダービー (競馬) — 報酬 (着順 → ゲームの中の玉)。数字は hr-config.js の REWARD・G1_BONUS・ENTRY_COST。UMD
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./hr-config.js'));
   else root.HR_REWARD = factory(root.HR_CONFIG);

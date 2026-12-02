@@ -261,7 +261,7 @@
   }
   function step(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    const titleOn = !!document.getElementById('title') || !!window.__pcPaused; // 競馬モデルを開いているあいだも止める
+    const titleOn = !!document.getElementById('title');
     if (!titleOn && (shooting || settings.auto)) {
       if (settings.auto) { const want = st.mode !== 'normal' && !st.bonus ? 'right' : 'left'; if (aim !== want) setAim(want); }
       fireAcc += dt * FIRE_RATE;
@@ -326,7 +326,6 @@
       <button data-a="play">▶ ${slot === 'main' ? '遊ぶ (つづける)' : 'ふつうのモードにもどる'}<small>持ち点 ${Math.floor(st.points).toLocaleString()}・${esc(st.mode === 'normal' ? '通常' : st.mode === 'upper' ? C.SPEC.upper.name : C.SPEC.rush.name)}</small></button>
       <button data-a="rush">⚡ ${esc(C.SPEC.rush.name)} 体験<small>RUSH の状態から遊ぶ (体験用。ふつうの持ち点・記録とは別)</small></button>
       <button data-a="upper">👑 ${esc(C.SPEC.upper.name)} 体験<small>上位 RUSH の状態から遊ぶ (体験用)</small></button>
-      <button data-a="horse">🐎 競馬モデル<small>競走馬の能力を抽選して育て、レースで玉をかせぐ (別のモード)</small></button>
       <button data-a="gallery">🎬 演出ギャラリー<small>演出をひとつずつ見る</small></button>
       <button data-a="spec">⚙️ スペック設定<small>確率・突入率・継続率・出玉</small></button>
       <button data-a="verify">📊 確率の検証<small>設定どおりの確率になっているか、何十万回も回して確かめる</small></button>
@@ -338,7 +337,6 @@
       const a = b.dataset.a;
       if (a === 'play') { if (slot !== 'main') { if (busy) stage.skip(); save(); loadState('main'); resetView(); } close(); }
       else if (a === 'rush' || a === 'upper') startPractice(a);
-      else if (a === 'horse') { close(); if (busy) stage.skip(); shooting = false; fireBtn.classList.remove('on'); window.HR_UI && window.HR_UI.open(); }
       else if (a === 'gallery') showGallery();
       else if (a === 'spec') showSpec();
       else if (a === 'verify') showVerify();
@@ -482,13 +480,6 @@
       st = E.create(C, randSeed()); save(); close(); resetView(); toast('最初から始めます');
     };
   }
-
-  // 競馬モデルと共通の持ち玉 (ふつうのモードの持ち点)。体験モード中でもふつうの持ち点を使う
-  window.PC_BANK = {
-    get() { if (slot === 'main') return st.points; const raw = LS.get('pc_state'); return raw && typeof raw.points === 'number' ? raw.points : 0; },
-    add(n) { if (slot === 'main') { st.points = Math.max(0, st.points + n); save(); renderTop(); return st.points; } const raw = LS.get('pc_state'); if (raw && typeof raw.points === 'number') { raw.points = Math.max(0, raw.points + n); LS.set('pc_state', raw); return raw.points; } return 0; },
-  };
-  window.__pcResume = () => { AU.bgm(st.mode === 'normal' ? 'normal' : st.mode); renderTop(); };
 
   // ── IppO の中で開いたとき ──
   if (window.parent !== window) { const x = $('#exit'); x.hidden = false; x.onclick = () => window.parent.postMessage({ source: 'ippo-pachinko', type: 'exit' }, location.origin); }

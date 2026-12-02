@@ -1,4 +1,4 @@
-// 神域ノ刻 競馬モデル — 競走馬のデータ (作る・総合評価・血統・称号・年齢と引退・ランキング・保存の形)。UMD
+// 神域ダービー (競馬) — 競走馬のデータ (作る・総合評価・血統・称号・年齢と引退・ランキング・保存の形)。UMD
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./hr-config.js'), require('./hr-draw.js'));
   else root.HR_HORSE = factory(root.HR_CONFIG, root.HR_DRAW);

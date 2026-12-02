@@ -1,12 +1,12 @@
-# 神域ノ刻 競馬モデル: 素材シート (public/games/pachinko/assets/horse/source/sheet.png) から素材を切り出す
+# 神域ダービー (競馬): 素材シート (public/games/keiba/assets/source/sheet.png) から素材を切り出す
 #   python3 tools/horse_assets.py [名前の先頭 ...]   (要: pillow numpy。キャラ・馬の背景をぬくのに rembg)
-# 出力: public/games/pachinko/assets/horse/<分類>/<名前>.webp と manifest.json
+# 出力: public/games/keiba/assets/<分類>/<名前>.webp と manifest.json
 # 文字が描きこまれた部分 (馬のカード・ボタンの文字・ランキング表・「1着」など) は使わない (文字は HTML で出す)
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageFilter, ImageDraw
 
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'public', 'games', 'pachinko', 'assets', 'horse')
+ROOT = os.path.join(os.path.dirname(__file__), '..', 'public', 'games', 'keiba', 'assets')
 SH = Image.open(os.path.join(ROOT, 'source', 'sheet.png')).convert('RGBA')
 
 _s = {}

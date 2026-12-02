@@ -1,4 +1,4 @@
-// 神域ノ刻 競馬モデル — レースの計算と実況 (画面とは別。テストできる)。UMD
+// 神域ダービー (競馬) — レースの計算と実況 (画面とは別。テストできる)。UMD
 // 1/4 秒ごとに全馬の速さ・スタミナを計算して進める。実況は計算した位置取りから作る (実際の順位と食いちがわない)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./hr-config.js'), require('./hr-draw.js'), require('./hr-horse.js'));

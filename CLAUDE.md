@@ -162,13 +162,13 @@
 - 画面の構成 (2026-12-02 に作り直し): 上から ステータスバー (持ち点・回転数・状態・設定・閉じる) / 盤面と液晶 (液晶の位置と大きさは `pc.js` の `sizeBoard` が画面から計算 `L`・16:10・幅いっぱい) / 保留 (4 つずつ固定の枠・`renderHolds`) / 操作パネル (右打ち・丸い発射・AUTO と SKIP)。`#app` の高さは 100dvh で下に空白を作らない。モードは `#app[data-mode]`、大当たり中は `#app.fx-hit` (イベント `pc-hit`)。図柄の色は演出の熱さで 青 → 緑 → 赤 → 金 → 虹 (`pc-stage.js` の `tierOf`・`setTier`。結果は変えない)。数字は `pc-art.js` の `digit` (立体・キャッシュ)
 - 画面: 液晶 `pc-stage.js` (演出は async の台本・SKIP で結果だけ。演出の層はふつう図柄の前、`back` の層だけうしろ)・絵 `pc-art.js` (画像がないときに canvas で描く)・エフェクト `pc-fx.js`・音 `pc-audio.js` (Web Audio で合成した BGM 6 曲・効果音・声はブラウザの読み上げ)・本体 `pc.js` (盤面・保留・発射 (長押しで打つ・短くタップで打ちっぱなし)・AUTO・メニュー: RUSH / 上位 RUSH 体験・演出ギャラリー・スペック設定・確率の検証・音と演出の設定・データ)。確認用 `window.__pc`
 
-## 競馬モデル (神域ノ刻の中の別のモード・public/games/pachinko/hr-*.js)
-- 神域ノ刻のメニュー「🐎 競馬モデル」から開く (`hr-ui.js` の `HR_UI.open()`・開いているあいだはパチンコの発射と回転を止める `window.__pcPaused`)。パチンコの抽選・RUSH には関係なし。玉は神域ノ刻の持ち点と共通 (`pc.js` の `PC_BANK`・体験モード中でもふつうの持ち点)。ゲームの中のポイントだけ (お金・換金なし)
+## 競馬の機種「神域ダービー」(public/games/keiba/・pachinko.js の `/api/keiba-access`)
+- 神域ノ刻とは別の機種 (2026-12-02 に分けた)。IppO の中の iframe (`#/keiba` → `/games/keiba/`・ゲーム一覧のカード・✕ で `#/games`)。いまはテスターだけ (環境変数 `KB_TESTERS`・未設定なら RCN413・`*` で全員)。持ち玉もこの機種だけ (localStorage `kb_bank`・はじめ 10000・参加費に足りなければ 10000 補充できる)。音は神域ノ刻の `pc-audio.js` を読む。ゲームの中のポイントだけ (お金・換金なし)
 - モジュール: 設定 `hr-config.js` (設定 1〜6 の抽選の表 `SETTING_TABLE`・ランク・適性・報酬 `REWARD`・参加費 `ENTRY_COST` 500・G1 1.5 倍・年齢と引退・血統の受けつぎ `INHERIT`・名前) / 乱数と能力抽選 `hr-draw.js` / 競走馬・血統・称号・記録・ランキング `hr-horse.js` / レースと実況 `hr-race.js` / 報酬 `hr-reward.js` / 画面 `hr-ui.js`・`hr.css`。計算はすべて UMD (Node で読める)
 - 能力 5 つ (0〜100)・20 回の抽選 (1 回で 1〜3 個に点を配る・まれに大当たり)。総合点 → G〜SSS。S・SS・SSS は誕生の演出と称号。血統: 引退馬を父・母にえらぶと能力のはじまり・適性・脚質を受けつぐ (ばらつきと突然の変化あり)。はじめから架空の名馬 (`foundation`) が血統にいる
 - レース: 12 頭・距離 4 区分・芝/ダート・馬場 4 つ・脚質 4 つ・ペース 3 つ・枠・安定性のばらつき。1/4 秒ごとに速さとスタミナを計算して進める。結果は出走の時点で決めて保存 (演出はあとから見せるだけ)。実況は計算した順位・位置から作る (`commentary` の `fact`/`ref` をテストで確かめる)
 - データは localStorage `hr_data_v1` (馬・成績・血統・称号・引退。消さない)。テスト `node tools/horse_test.js` (設定ごとの分布・血統・能力と着順の相関・適性・脚質とペース・実況の一致・報酬・引退とランキング)。数字を変えたら回す
-- 素材: `assets/horse/` (元の画像 `source/sheet.png`・切り出しは `python3 tools/horse_assets.py`)。文字の入った絵 (ボタン・馬のカード・ランキング表・1着) は使わず文字は HTML。足りない素材は `assets/horse/MISSING.md`
+- 素材: `public/games/keiba/assets/` (元の画像 `source/sheet.png`・切り出しは `python3 tools/horse_assets.py`)。文字の入った絵 (ボタン・馬のカード・ランキング表・1着) は使わず文字は HTML。足りない素材は `assets/MISSING.md`
 
 ## CIVITAS (civ.js・public/games/civ/)
 - オンライン文明・人生シミュレーション (3D・三人称・プレイヤーと NPC が同じ世界で暮らす)。利用者の仕様書 (段階 0〜9) にそって小さく作って確かめながら足していく。殺人などの犯罪も入れてよい (利用者の許可。仕様書の順で、土台のあと)

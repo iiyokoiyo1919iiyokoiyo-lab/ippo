@@ -1,4 +1,4 @@
-// 神域ノ刻 競馬モデル — 設定 (数字はここで調整する)。Node でもブラウザでも読める (UMD)
+// 神域ダービー (競馬) — 設定 (数字はここで調整する)。Node でもブラウザでも読める (UMD)
 // ゲームの中のポイント (玉) だけを使う。お金・換金・現金の報酬はない
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();

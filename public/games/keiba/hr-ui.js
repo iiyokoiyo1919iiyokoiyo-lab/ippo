@@ -1,12 +1,12 @@
-// 神域ノ刻 競馬モデル — 画面 (一覧・能力抽選・詳細・血統表・出走登録・レース・結果・歴代名馬ランキング)
-// 計算は hr-draw / hr-horse / hr-race / hr-reward。データは localStorage (hr_data_v1)。玉は神域ノ刻の持ち点 (PC_BANK) と共通
+// 神域ダービー (競馬の機種) — 画面 (一覧・能力抽選・詳細・血統表・出走登録・レース・結果・歴代名馬ランキング)
+// 計算は hr-draw / hr-horse / hr-race / hr-reward。データは localStorage (hr_data_v1)。玉はこの機種だけの持ち玉 (kb_bank・神域ノ刻とは別)
 (function () {
   'use strict';
   const C = window.HR_CONFIG, D = window.HR_DRAW, H = window.HR_HORSE, R = window.HR_RACE, W = window.HR_REWARD;
   const AU = window.PC_AUDIO || { se() {}, bgm() {}, init() {} };
   const KEY = 'hr_data_v1';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const IMG = (n) => `assets/horse/${n}.webp?v=1`;
+  const IMG = (n) => `assets/${n}.webp?v=1`;
   const rng = () => D.makeRng((Date.now() ^ Math.floor(Math.random() * 4294967295)) >>> 0);
   const statName = Object.fromEntries(C.STATS.map((s) => [s.id, s.name]));
   const fmt = (n) => Math.round(n).toLocaleString();
@@ -23,7 +23,10 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('保存できませんでした (端末の容量)'); } }
   const byId = (id) => data.horses.find((h) => h.id === id);
-  const bank = () => window.PC_BANK || { get: () => 0, add: () => 0 };
+  // この機種の持ち玉 (ゲームの中の玉だけ。0 に近くなったら補充できる)
+  const BANK_KEY = 'kb_bank', START = 10000, REFILL = 10000;
+  const B = { get() { try { const v = JSON.parse(localStorage.getItem(BANK_KEY)); if (v && typeof v.points === 'number') return v; } catch {} return { points: START, refills: 0 }; }, set(v) { try { localStorage.setItem(BANK_KEY, JSON.stringify(v)); } catch {} } };
+  const bank = () => ({ get: () => B.get().points, add(n) { const v = B.get(); v.points = Math.max(0, v.points + n); B.set(v); return v.points; }, refill() { const v = B.get(); v.points += REFILL; v.refills++; B.set(v); return v.points; } });
 
   // ── 画面の土台 ──
   let root = null, view = 'list', arg = null, raceAnim = null;
@@ -35,10 +38,11 @@
       root.addEventListener('click', onClick);
       root.addEventListener('change', onChange);
     }
-    root.hidden = false; window.__pcPaused = true; AU.init(); AU.bgm(null);
+    root.hidden = false;
     go('list');
   }
-  function close() { stopRace(); if (root) root.hidden = true; window.__pcPaused = false; if (window.__pcResume) window.__pcResume(); }
+  // 閉じる = IppO のゲーム一覧にもどる (IppO の中で開いているとき)
+  function close() { stopRace(); if (window.parent !== window) window.parent.postMessage({ source: 'ippo-keiba', type: 'exit' }, location.origin); }
   function go(v, a) { stopRace(); view = v; arg = a; render(); root.scrollTop = 0; const m = root.querySelector('.hr-main'); if (m) m.scrollTop = 0; }
   function toast(t) { const el = document.createElement('div'); el.className = 'hr-toast'; el.textContent = t; root.append(el); setTimeout(() => el.remove(), 2600); }
   const head = (title, back) => `<header class="hr-top"><button class="hr-ib" data-a="${back || 'close'}" aria-label="もどる">‹</button><b>${esc(title)}</b><span class="hr-bank"><small>持ち玉</small><i id="hr-bank">${fmt(bank().get())}</i></span></header>`;
@@ -59,7 +63,7 @@
     const tab = arg || 'active';
     const mine = data.horses.filter((h) => !h.foundation);
     const list = mine.filter((h) => (tab === 'active' ? !h.retired : h.retired)).sort((a, b) => b.id - a.id);
-    return head('競馬モデル') + `<main class="hr-main">
+    return head('神域ダービー') + `<main class="hr-main">
       <section class="hr-hero"><img src="${IMG('racecourses/stands')}" alt=""><div><b>神域ダービー</b><small>能力を抽選して育て、レースで玉をかせごう</small></div><img class="hr-hero-horse" src="${IMG('horses/hero')}" alt=""></section>
       <div class="hr-row2"><button class="hr-big gold" data-a="new"><img src="${IMG('buttons/horseshoe')}" alt=""><b>新しい競走馬</b><small>能力抽選へ</small></button>
       <button class="hr-big navy" data-a="ranking"><img src="${IMG('ui/trophy')}" alt=""><b>歴代名馬</b><small>ランキング</small></button></div>
@@ -68,7 +72,8 @@
       <div class="hr-list">${list.length ? list.map((h) => `<button class="hr-card" data-a="${h.done ? 'detail' : 'draw'}" data-id="${h.id}">
         <img class="face" src="${face(h)}" alt="">${h.done ? rankImg(h.rank, 'sm') : '<span class="pend">抽選中</span>'}
         <div class="txt"><b>${esc(h.name)}</b><small>${h.sex}${h.age}歳・${h.style}・${h.rec.starts}戦${h.rec.wins}勝${h.rec.g1 ? `・G1 ${h.rec.g1}勝` : ''}</small>${h.titles.length ? `<em>${esc(h.titles[h.titles.length - 1])}</em>` : ''}</div></button>`).join('') : `<p class="hr-empty">${tab === 'active' ? 'まだ競走馬がいません。「新しい競走馬」から能力抽選をしましょう' : '引退した馬はいません'}</p>`}</div>
-      <p class="hr-note">ゲームの中の玉だけを使います (お金・換金はありません)。出走には参加費 ${C.ENTRY_COST} 玉、着順で玉がもらえます。</p>
+      ${bank().get() < C.ENTRY_COST ? `<button class="hr-sm" data-a="refill">持ち玉を補充する (+${fmt(REFILL)} 玉)</button>` : ''}
+      <p class="hr-note">ゲームの中の玉だけを使います (お金・換金はありません)。この機種の持ち玉は神域ノ刻とは別です。出走には参加費 ${C.ENTRY_COST} 玉、着順で玉がもらえます。</p>
     </main>`;
   }
 
@@ -220,7 +225,7 @@
   function run() {
     const rc = data.race; if (!rc || rc.stage !== 'entry') return;
     const h = byId(rc.horse); if (!h || h.retired) return;
-    if (bank().get() < C.ENTRY_COST) return toast(`持ち玉が足りません (参加費 ${C.ENTRY_COST} 玉)`);
+    if (bank().get() < C.ENTRY_COST) { if (confirm(`持ち玉が足りません (参加費 ${C.ENTRY_COST} 玉)。${fmt(REFILL)} 玉を補充しますか？`)) { bank().refill(); render(); } return; }
     // 結果は出走した時点で決めて保存する (演出の途中で閉じても結果は同じ)
     const field = raceField(), res = R.runRace(D.makeRng(rc.seed ^ 0x5bd1e995), field, rc.cond);
     const me = res.results.find((x) => x.h === h), reward = W.rewardFor(me.place, rc.cond.grade);
@@ -344,6 +349,7 @@
     AU.init();
     switch (a) {
       case 'close': return close();
+      case 'refill': if (bank().get() < C.ENTRY_COST) { bank().refill(); toast(`${fmt(REFILL)} 玉を補充しました`); } return render();
       case 'list': return go('list');
       case 'tab': return go('list', b.dataset.v);
       case 'setting': data.setting = Number(b.dataset.v); save(); AU.se('tap'); return render();
@@ -367,5 +373,7 @@
       case 'rename': { const h = byId(id); const n = h && prompt('新しい名前 (12 文字まで)', h.name); if (n && n.trim()) { const nm = n.trim().slice(0, 12); if (data.horses.some((x) => x.name === nm && x.id !== h.id)) return toast('その名前の馬はもういます'); h.name = nm; save(); go('detail', id); } return; }
     }
   }
-  window.HR_UI = { open, close, get data() { return data; } };
+  window.HR_UI = { open, close, get data() { return data; }, bank };
+  // この機種のページでは、開いたらすぐ一覧を出す
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open); else open();
 })();
