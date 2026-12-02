@@ -27,7 +27,7 @@
       this.resize(); window.addEventListener('resize', () => this.resize());
       canvas.addEventListener('pointerdown', () => { if (this.pushCb) { const f = this.pushCb; this.pushCb = null; f(); } });
       let last = performance.now();
-      const loop = (now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; this.frame(dt); requestAnimationFrame(loop); };
+      const loop = (now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; try { this.frame(dt); } catch (e) { console.warn(e); try { this.ctx.restore(); } catch {} } requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }
     resize() {

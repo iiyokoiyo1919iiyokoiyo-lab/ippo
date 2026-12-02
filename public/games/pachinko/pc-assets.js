@@ -2,6 +2,13 @@
 // 読みこめていない素材は get() が null を返すので、そのときは canvas で描いた絵 (pc-art.js) を使う
 (function () {
   'use strict';
+  // 古い Safari (15 以前) には roundRect がないので足す
+  if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+      r = Math.min(Math.abs(+r || 0), Math.abs(w) / 2, Math.abs(h) / 2);
+      this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+    };
+  }
   const BASE = 'assets/';
   const imgs = {}; let total = 0, done = 0; const waiters = [];
   const FIRST = ['backgrounds/title', 'backgrounds/shrine', 'holds/white', 'holds/blue', 'holds/green', 'holds/red', 'holds/gold', 'holds/rainbow', 'ui/push', 'ui/lever', 'ui/arrows', 'ui/icon-auto', 'ui/icon-skip', 'ui/icon-gear'];

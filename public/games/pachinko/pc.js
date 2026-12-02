@@ -219,6 +219,10 @@
   // ── メインの流れ (毎フレーム) ──
   let last = performance.now();
   function tick(now) {
+    try { step(now); } catch (e) { console.warn(e); } // 1 回の失敗で止まらないように
+    requestAnimationFrame(tick);
+  }
+  function step(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const titleOn = !!document.getElementById('title');
     if (!titleOn && (shooting || settings.auto)) {
@@ -233,7 +237,6 @@
     renderHolds();
     if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) renderTop();
     drawBoard(dt);
-    requestAnimationFrame(tick);
   }
 
   // ── ボタン ──
@@ -242,9 +245,16 @@
   document.addEventListener('pointerdown', unlock, { capture: true });
   $('#aim').onclick = () => { AU.se('tap'); setAim(aim === 'left' ? 'right' : 'left'); };
   const fireBtn = $('#fire');
-  const startShoot = (e) => { e.preventDefault(); AU.init(); shooting = true; fireBtn.classList.add('on'); if (!AU.mode) AU.bgm(st.mode === 'normal' ? 'normal' : st.mode); };
-  const stopShoot = () => { shooting = false; fireBtn.classList.remove('on'); };
-  fireBtn.addEventListener('pointerdown', startShoot); fireBtn.addEventListener('pointerup', stopShoot); fireBtn.addEventListener('pointerleave', stopShoot); fireBtn.addEventListener('pointercancel', stopShoot);
+  // 発射: 押しているあいだ打つ。短くタップすると打ちっぱなし (もう一度タップで止める。スマホで長押しが取り消されても続く)
+  let latched = false, downAt = 0;
+  const startShoot = (e) => { e.preventDefault(); AU.init(); downAt = performance.now(); shooting = true; fireBtn.classList.add('on'); if (!AU.mode) AU.bgm(st.mode === 'normal' ? 'normal' : st.mode); };
+  const stopShoot = () => { if (latched) return; shooting = false; fireBtn.classList.remove('on'); };
+  const upShoot = (e) => {
+    if (e && e.code !== 'KeyF' && performance.now() - downAt < 280) { latched = !latched; if (latched) { shooting = true; fireBtn.classList.add('on'); toast('打ちっぱなし中 (もう一度タップで止める)'); return; } }
+    latched = false; stopShoot();
+  };
+  fireBtn.addEventListener('pointerdown', (e) => { if (latched) { downAt = performance.now(); return; } startShoot(e); });
+  fireBtn.addEventListener('pointerup', upShoot); fireBtn.addEventListener('pointerleave', stopShoot); fireBtn.addEventListener('pointercancel', stopShoot);
   fireBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#auto').onclick = () => { settings.auto = !settings.auto; saveSettings(); $('#auto').classList.toggle('on', settings.auto); AU.init(); if (!AU.mode) AU.bgm(st.mode === 'normal' ? 'normal' : st.mode); };
   $('#auto').classList.toggle('on', settings.auto);

@@ -56,7 +56,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .controls{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:10px;padding:10px 14px 14px;background:#0b0618;align-items:stretch}
 .controls button{border-radius:14px;background:#22183c;border:1px solid #4a3a7a;font-weight:800;padding:10px 6px}
 .aim.right{background:linear-gradient(#0060c0,#003a7a);border-color:#7fe0ff}
-.fire{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:74px;background:radial-gradient(circle at 50% 30%,#ff6a4a,#8a1020)!important;border-color:#ffd23c!important;box-shadow:0 0 18px #ff3b4a66}
+.fire{position:relative;touch-action:none;-webkit-touch-callout:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:74px;background:radial-gradient(circle at 50% 30%,#ff6a4a,#8a1020)!important;border-color:#ffd23c!important;box-shadow:0 0 18px #ff3b4a66}
 .fire span{font-size:22px;letter-spacing:.2em;padding-left:22px}
 .fire img{position:absolute;left:10px;top:50%;height:70%;transform:translateY(-50%) rotate(-10deg);transition:transform .15s}
 .fire.on img{transform:translateY(-50%) rotate(25deg)}
