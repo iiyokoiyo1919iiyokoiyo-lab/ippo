@@ -13,6 +13,7 @@ RUN npm ci --omit=dev \
 
 COPY *.js docker-entrypoint.sh ./
 COPY public ./public
+COPY quiz-data ./quiz-data
 
 RUN useradd --create-home --uid 10001 ippo \
  && mkdir -p /data && chown ippo:ippo /data

@@ -206,6 +206,7 @@
 - 中継サーバー (TURN) は環境変数 `TURN_URL`・`TURN_USER`・`TURN_PASS` (なければ STUN だけ。回線によってはつながらない)。マイクは Permissions-Policy で IppO 自身にだけ許可 (`microphone=(self)`)
 
 ## そのほか
+- 本番は Dockerfile でイメージを作る (`COPY *.js`・`public/`・`quiz-data/` だけが入る)。**サーバーが読む新しいフォルダを足したら Dockerfile にも COPY を足す** (2026-12-02 に quiz-data/ が入っておらず、起動できずに IppO 全体が開かなくなった)
 - 既存の機能を消さない・データベースの構造を勝手に変えない (表の追加・列の追加は `db.migrate` で)・認証やアクセス制御を弱めない
 - 利用者の書いた文字は必ずエスケープして表示する (innerHTML に生のまま入れない)
 - コミットメッセージにモデル名を書かない

@@ -36,6 +36,7 @@ const clsOf = (ch) => Object.keys(CLS).find((k) => CLS[k].includes(ch));
 // ---------- 問題 ----------
 function loadQuestions() {
   const dir = path.join(__dirname, 'quiz-data'), out = [], bad = [], seen = new Set();
+  if (!fs.existsSync(dir)) { console.error('[quiz] quiz-data/ がありません (問題なしで起動します)'); return out; } // ないときも IppO 全体は止めない
   for (const f of fs.readdirSync(dir).filter((x) => /^q\d+\.js$/.test(x)).sort()) {
     const list = require(path.join(dir, f));
     list.forEach(([cat, diff, q, ans, yomi], i) => {
