@@ -335,31 +335,55 @@
   const DIGIT_COL = ['', '#ff3b4a', '#3fa2ff', '#ffd23c', '#38d97a', '#c060ff', '#ff8a2a', '#ff3b4a', '#3fd8ff', '#ffd23c'];
   const DIGIT_FACE = ['', 'amatsu-1', 'mikoto-1', 'kohaku-1', 'amatsu-2', 'mikoto-2', 'kohaku-2', 'amatsu-3', 'mikoto-3', 'kohaku-3'];
   const DIGIT_CHAR = ['', 'amatsu', 'mikoto', 'kohaku', 'amatsu', 'mikoto', 'kohaku', 'amatsu', 'mikoto', 'kohaku'];
+  // 図柄: 立体の大きな数字。色は状況 (tier) で決める: 通常 青・チャンス 緑・大チャンス 赤・激熱 金・特殊 虹
+  const TIER = {
+    blue: { hi: '#eaf6ff', mid: '#49a8ff', lo: '#0a2f86', side: '#06194a', glow: '#2f8cff', rim: '#bfe4ff' },
+    green: { hi: '#ecfff2', mid: '#34dd78', lo: '#08602c', side: '#043016', glow: '#22d86a', rim: '#c6ffd9' },
+    red: { hi: '#fff0f0', mid: '#ff3b4a', lo: '#7a0012', side: '#3a0008', glow: '#ff2034', rim: '#ffd0d4' },
+    gold: { hi: '#fffbe2', mid: '#ffcf33', lo: '#8a5600', side: '#3e2600', glow: '#ffb000', rim: '#fff4c0' },
+    rainbow: { hi: '#ffffff', mid: '#ffffff', lo: '#6a2aa8', side: '#2a0a48', glow: '#ff7af0', rim: '#ffffff' },
+  };
+  const dcache = new Map();
+  function digitCanvas(d, size, tier, glow, phase) {
+    const key = d + '|' + Math.round(size) + '|' + tier + '|' + (glow ? 1 : 0) + '|' + phase;
+    let cv = dcache.get(key); if (cv) return cv;
+    if (dcache.size > 400) dcache.clear();
+    const T = TIER[tier] || TIER.blue, S = Math.ceil(size * 1.5);
+    cv = document.createElement('canvas'); cv.width = cv.height = S * 2; // 2 倍の細かさで作る
+    const c = cv.getContext('2d'); c.scale(2, 2); c.translate(S / 2, S / 2);
+    const fs = size * 0.98, txt = String(d);
+    c.font = `italic 900 ${fs}px "Arial Black","Hiragino Sans","Noto Sans JP",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    // 光 (うしろ)
+    if (glow) { c.save(); c.shadowColor = T.glow; c.shadowBlur = size * 0.45; c.fillStyle = T.glow; c.globalAlpha = 0.9; c.fillText(txt, 0, 0); c.fillText(txt, 0, 0); c.restore(); }
+    // 厚み (右下に重ねる)
+    const depth = Math.max(3, Math.round(size * 0.07));
+    c.fillStyle = T.side; for (let k = depth; k > 0; k--) c.fillText(txt, k * 0.6, k);
+    // ふち (黒 → 金属の線)
+    c.lineWidth = size * 0.12; c.strokeStyle = '#05030c'; c.strokeText(txt, 0, 0);
+    c.lineWidth = size * 0.045; c.strokeStyle = T.rim; c.strokeText(txt, 0, 0);
+    // 本体
+    let fill;
+    if (tier === 'rainbow') { fill = c.createLinearGradient(-size * 0.5, -size * 0.5, size * 0.5, size * 0.5); ['#ff3b4a', '#ffd23c', '#38d97a', '#3fa2ff', '#c060ff', '#ff3b4a'].forEach((col, i) => fill.addColorStop(((i / 5) + phase / 8) % 1, col)); }
+    else { fill = c.createLinearGradient(0, -size * 0.45, 0, size * 0.45); fill.addColorStop(0, T.hi); fill.addColorStop(0.42, T.mid); fill.addColorStop(0.58, T.lo); fill.addColorStop(1, T.mid); }
+    c.fillStyle = fill; c.fillText(txt, 0, 0);
+    // つや (上半分に白い光)
+    c.save(); c.beginPath(); c.rect(-S, -S, S * 2, S - size * 0.04); c.clip();
+    const gl = c.createLinearGradient(0, -size * 0.45, 0, 0); gl.addColorStop(0, 'rgba(255,255,255,.75)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalCompositeOperation = 'source-atop'; c.fillStyle = gl; c.fillRect(-S, -S, S * 2, S);
+    c.restore();
+    dcache.set(key, cv);
+    return cv;
+  }
   function digit(ctx, d, x, y, size, style) {
     style = style || {};
-    ctx.save(); ctx.translate(x, y);
-    const col = style.gold ? '#ffd23c' : DIGIT_COL[d] || '#fff';
-    // 小さなキャラの顔の札
-    ctx.globalAlpha = style.alpha == null ? 1 : style.alpha;
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(-size * 0.42, -size * 0.55, size * 0.84, size * 1.1, size * 0.12); ctx.fill();
-    const face = window.PC_IMG && window.PC_IMG.get('characters/face-' + DIGIT_FACE[d]);
-    if (face && size > 40) { // 図柄の札にキャラの顔
-      ctx.save(); ctx.clip();
-      const fw = size * 0.84, fh = fw * face.naturalHeight / face.naturalWidth;
-      ctx.globalAlpha *= 0.9; ctx.drawImage(face, -fw / 2, -size * 0.55, fw, Math.max(fh, size * 1.1));
-      ctx.fillStyle = lg(ctx, 0, -size * 0.1, 0, size * 0.55, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.7)']]); ctx.fillRect(-size, -size * 0.1, size * 2, size);
-      ctx.restore();
-    }
-    ctx.strokeStyle = col; ctx.lineWidth = size * 0.04; ctx.beginPath(); ctx.roundRect(-size * 0.42, -size * 0.55, size * 0.84, size * 1.1, size * 0.12); ctx.stroke();
-    const big = size > 40 && window.PC_IMG && window.PC_IMG.get('characters/face-' + DIGIT_FACE[d]);
-    const ny = big ? size * 0.2 : size * 0.04, fs = big ? size * 0.7 : size * 0.86;
-    ctx.font = `900 ${fs}px "Hiragino Mincho ProN","Yu Mincho",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = size * 0.12; ctx.strokeStyle = '#08061a'; ctx.strokeText(String(d), 0, ny);
-    const g = lg(ctx, 0, -size * 0.4, 0, size * 0.4, [[0, '#ffffff'], [0.45, col], [1, shade(col.length === 7 ? col : '#ffffff', -0.4)]]);
-    ctx.fillStyle = g; if (style.glow) { ctx.shadowColor = col; ctx.shadowBlur = size * 0.4; }
-    ctx.fillText(String(d), 0, ny);
+    const tier = style.tier || (style.gold ? 'gold' : 'blue');
+    const phase = tier === 'rainbow' ? Math.floor(performance.now() / 90) % 8 : 0;
+    const cv = digitCanvas(d, size, tier, !!style.glow, phase), S = cv.width / 2;
+    ctx.save(); if (style.alpha != null) ctx.globalAlpha *= style.alpha;
+    if (style.scale) { ctx.translate(x, y); ctx.scale(style.scale, style.scale); ctx.translate(-x, -y); }
+    ctx.drawImage(cv, x - S / 2, y - S / 2, S, S);
     ctx.restore();
   }
 
-  window.PC_ART = { CHARS, char, enemy, bg, digit, DIGIT_CHAR, THEMES, lg, rg, shade };
+  window.PC_ART = { CHARS, char, enemy, bg, digit, DIGIT_CHAR, THEMES, TIER, lg, rg, shade };
 })();

@@ -15,11 +15,20 @@
     yamigami: { reach: '我が闇に沈め', win: '', special: '終焉の刻だ……', lose: 'ば、馬鹿な……', entrance: '神域に踏み入るか、愚か者' },
   };
 
+  // 図柄の色を演出の内容から決める (結果ではなく、出た演出の熱さ)
+  function tierOf(fx) {
+    const sp = fx.specials || [];
+    if (fx.premium || fx.reach === 'zenkai' || sp.includes('rainbowtext') || fx.color === 'rainbow') return 'rainbow';
+    if (sp.includes('goldtext') || fx.reach === 'final' || fx.color === 'gold' || fx.pseudo >= 4) return 'gold';
+    if (fx.reach === 'kessen' || fx.color === 'red' || fx.pseudo >= 3 || sp.includes('sword')) return 'red';
+    if (fx.reach === 'chara' || fx.color === 'green' || fx.pseudo === 2 || (fx.pre || []).length) return 'green';
+    return 'blue';
+  }
   class Stage {
     constructor(canvas, getSettings) {
       this.cv = canvas; this.ctx = canvas.getContext('2d'); this.gs = getSettings;
       this.theme = 'shrine'; this.layers = []; this.P = new F.Particles(900);
-      this.reels = [0, 1, 2].map((i) => ({ val: [7, 3, 7][i], spin: false, pos: 0, speed: 0, bounce: 0, alpha: 1 }));
+      this.reels = [0, 1, 2].map((i) => ({ val: [7, 3, 7][i], spin: false, pos: 0, speed: 0, bounce: 0, flash: 0, alpha: 1 })); this.tier = 'blue';
       this.reelMode = 'big'; // big / mini / hidden
       this.shakeA = 0; this.flashA = 0; this.flashC = '#fff'; this.dim = 0; this.t = 0; this.skipping = false;
       this.hud = null; // RUSH の連チャン数などを出す ({ chain, pts, left, mode })
@@ -59,7 +68,7 @@
     frame(dt) {
       this.t += dt;
       if (this._waits && this._waits.length) { const now = this.t; this._waits = this._waits.filter((w) => (w.end <= now ? (w.res(), false) : true)); }
-      for (const r of this.reels) { if (r.spin) r.pos += r.speed * dt; if (r.bounce > 0) r.bounce = Math.max(0, r.bounce - dt * 4); }
+      for (const r of this.reels) { if (r.spin) r.pos += r.speed * dt; if (r.bounce > 0) r.bounce = Math.max(0, r.bounce - dt * 4); if (r.flash > 0) r.flash = Math.max(0, r.flash - dt * 3); }
       this.P.step(dt);
       this.shakeA *= Math.pow(0.02, dt); this.flashA = Math.max(0, this.flashA - dt * 2.4);
       const ctx = this.ctx; ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
@@ -67,7 +76,7 @@
       if (this.shakeA > 0.5) ctx.translate((Math.random() - 0.5) * this.shakeA, (Math.random() - 0.5) * this.shakeA);
       A.bg(ctx, W, H, this.theme, this.t);
       // 待機中のキャラ (通常時)
-      if (this.reelMode === 'big' && !this.layers.some((l) => l.hideIdle)) { ctx.globalAlpha = 0.85; A.char(ctx, this.idleChar, W * 0.9, H + 14, 250, 'stand', 'normal'); ctx.globalAlpha = 1; }
+      if (this.reelMode === 'big' && !this.layers.some((l) => l.hideIdle)) { ctx.globalAlpha = 0.9; A.char(ctx, this.idleChar, W * 0.935, H + 10, 236, 'stand', 'normal'); ctx.globalAlpha = 1; }
       // 層 (うしろ)
       const now = this.t;
       for (const l of this.layers.slice()) {
@@ -88,19 +97,26 @@
     drawReels(ctx) {
       if (this.reelMode === 'hidden') return;
       const mini = this.reelMode === 'mini';
-      const size = mini ? 30 : 118;
+      const size = mini ? 30 : 150, tier = this.tier || 'blue';
       for (let i = 0; i < 3; i++) {
         const r = this.reels[i];
-        const x = mini ? 26 + i * 26 : W * (0.2 + i * 0.3), y = mini ? 26 : H * 0.48 - r.bounce * 14;
+        const x = mini ? 24 + i * 24 : W * (0.27 + i * 0.23), y = mini ? 24 : H * 0.47 - r.bounce * r.bounce * 16;
+        const t = r.gold ? 'gold' : tier;
+        if (!mini && r.flash > 0) { // 止まった瞬間の光の輪
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; const k = 1 - r.flash, col = (A.TIER[t] || A.TIER.blue).glow;
+          ctx.globalAlpha = r.flash * 0.8; ctx.strokeStyle = col; ctx.lineWidth = 6 * r.flash; ctx.beginPath(); ctx.arc(x, y, size * (0.35 + k * 0.4), 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = A.rg(ctx, x, y, 2, size * 0.6, [[0, col + '88'], [1, col + '00']]); ctx.fillRect(x - size, y - size, size * 2, size * 2); ctx.restore();
+        }
         if (r.spin) {
-          const v = Math.floor(r.pos) % 9 + 1, f = r.pos % 1;
-          ctx.save(); ctx.beginPath(); ctx.rect(x - size, y - size * 0.62, size * 2, size * 1.24); ctx.clip();
+          const v = Math.floor(r.pos) % 9 + 1, f = r.pos % 1, gap = size * 1.05;
+          ctx.save(); ctx.beginPath(); ctx.rect(x - size * 0.7, y - size * 0.62, size * 1.4, size * 1.24); ctx.clip();
           const blur = Math.min(1, r.speed / 30);
-          A.digit(ctx, v, x, y + f * size * 1.1, size, { alpha: 1 - blur * 0.45 });
-          A.digit(ctx, (v % 9) + 1, x, y + (f - 1) * size * 1.1, size, { alpha: 1 - blur * 0.45 });
-          if (blur > 0.3) { ctx.fillStyle = `rgba(255,255,255,${blur * 0.12})`; ctx.fillRect(x - size * 0.45, y - size * 0.6, size * 0.9, size * 1.2); }
+          for (const [dv, oy] of [[v, f * gap], [(v % 9) + 1, (f - 1) * gap]]) {
+            A.digit(ctx, dv, x, y + oy, size, { tier: t, alpha: 1 - blur * 0.35 });
+            if (blur > 0.5) A.digit(ctx, dv, x, y + oy - size * 0.18, size, { tier: t, alpha: 0.25 }); // ぶれ
+          }
           ctx.restore();
-        } else A.digit(ctx, r.val, x, y, size, { glow: r.glow, gold: r.gold, alpha: r.alpha });
+        } else A.digit(ctx, r.val, x, y, size, { tier: t, glow: r.glow || r.gold, alpha: r.alpha, scale: 1 + r.bounce * 0.08 });
       }
     }
     drawHud(ctx) {
@@ -117,9 +133,11 @@
       ctx.restore();
     }
 
+    // 図柄の色 (上がるだけ。下がらない)
+    setTier(t) { const order = ['blue', 'green', 'red', 'gold', 'rainbow']; if (order.indexOf(t) > order.indexOf(this.tier || 'blue')) { this.tier = t; this.reels.forEach((r) => (r.flash = 1)); } }
     // ── 図柄 ──
     spinAll(speed) { for (const r of this.reels) { r.spin = true; r.speed = speed || 26; r.glow = false; r.gold = false; r.alpha = 1; } }
-    stop(i, v) { const r = this.reels[i]; r.spin = false; r.val = v; r.bounce = 1; AU.se('stop'); }
+    stop(i, v) { const r = this.reels[i]; r.spin = false; r.val = v; r.bounce = 1; r.flash = 1; AU.se('stop'); }
     setReels(d) { this.reels.forEach((r, i) => { r.spin = false; r.val = d[i]; r.glow = false; r.gold = false; r.alpha = 1; }); }
 
     // 斬撃の画像 (p: 0〜1。大きくなりながら消える)
@@ -239,7 +257,7 @@
     async pseudo(k) {
       this.stop(0, 4); await this.wait(140); this.stop(2, 6); await this.wait(140);
       this.reels[1].spin = false; this.reels[1].val = 5; this.reels[1].gold = true; // まん中に光る「次」の図柄
-      AU.se('pseudo'); this.flash('#7fd0ff', 0.7); this.shake(5);
+      AU.se('pseudo'); this.flash('#7fd0ff', 0.7); this.shake(5); this.setTier(k >= 4 ? 'gold' : k >= 3 ? 'red' : 'green');
       F.emit.burst(this.P, W / 2, H * 0.48, 50, ['#7fd0ff', '#ffffff'], 600, 0.7);
       await this.layer(800, (ctx, p, t) => {
         if (!IMG.draw(ctx, 'effects/ring-blue2', W / 2, H * 0.48, 300 + p * 120, { add: true, alpha: 1 - p, rot: t * 2 })) F.magicCircle(ctx, W / 2, H * 0.48, 90 + p * 40, t * 3, '#7fd0ff', 1 - p);
@@ -365,7 +383,7 @@
 
     // ── 通常時の 1 回転 ──
     async playNormal(fx, o) {
-      o = o || {}; this.skipping = false; this.theme = 'shrine'; this.reelMode = 'big'; this.dim = 0;
+      o = o || {}; this.skipping = false; this.theme = 'shrine'; this.reelMode = 'big'; this.dim = 0; this.tier = 'blue';
       const d = fx.digits, hit = fx.cls === 'hit';
       try {
         if (fx.premium) { // プレミア: 神々の降臨
@@ -389,7 +407,7 @@
         this.stop(2, d[2]);
         if (!fx.reach) { await this.wait(o.fast ? 250 : 450); this.stop(1, d[1]); return false; }
         // リーチ
-        AU.se('reach'); AU.bgm('reach'); this.reels[0].glow = this.reels[2].glow = true;
+        AU.se('reach'); AU.bgm('reach'); this.reels[0].glow = this.reels[2].glow = true; this.setTier(tierOf(fx));
         this.shake(6); this.flash('#ffffff', 0.4);
         const who = HEROES[d[0] % 3];
         AU.voice(who, LINES[who].reach);
@@ -436,7 +454,7 @@
     }
     async finishHit(d) {
       this.reelMode = 'big';
-      this.setReels(d); this.reels.forEach((r) => { r.glow = true; r.bounce = 1; });
+      this.setReels(d); this.reels.forEach((r) => { r.glow = true; r.bounce = 1; r.flash = 1; }); if (this.tier !== 'rainbow') this.tier = 'gold'; document.dispatchEvent(new CustomEvent('pc-hit'));
       AU.se('kyuin'); this.flash('#ffffff', 1); this.shake(20);
       setTimeout(() => AU.se('hit'), 250);
       F.emit.burst(this.P, W / 2, H * 0.48, 160, ['#ffd23c', '#ffffff', '#ff3b4a', '#3fa2ff'], 1000, 1.3);
@@ -561,7 +579,7 @@
 
     // RUSH 中の 1 回転
     async playRush(fx, info) {
-      this.skipping = false; this.reelMode = 'big';
+      this.skipping = false; this.reelMode = 'big'; this.tier = info.mode === 'upper' ? 'red' : 'blue';
       this.theme = info.mode === 'upper' ? 'upper' : 'rush';
       const d = fx.digits, hit = fx.cls === 'hit';
       const hero = (window.PC_CONFIG.RUSH_MODES.find((m) => m.id === info.rushMode) || { hero: 'amatsu' }).hero;

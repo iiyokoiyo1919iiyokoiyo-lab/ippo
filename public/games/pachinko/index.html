@@ -4,37 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>神域ノ刻</title>
-<link rel="stylesheet" href="pc.css?v=4">
+<link rel="stylesheet" href="pc.css?v=7">
 </head>
 <body>
-<div id="app">
+<div id="app" data-mode="normal">
   <header class="top">
-    <div class="pts"><small>持ち点</small><b id="pts">0</b></div>
-    <div class="spins"><small>回転数</small><b id="spins">0</b></div>
-    <div class="mode" id="mode">通常</div>
-    <button id="menu-btn" type="button" aria-label="メニュー"><img src="assets/ui/icon-gear.webp?v=1" alt=""></button>
-    <button id="exit" type="button" aria-label="IppO にもどる" hidden>✕</button>
+    <div class="st st-pts"><small>持ち点</small><b id="pts">0</b><em>pt</em></div>
+    <div class="st st-spins"><small>回転数</small><b id="spins">0</b></div>
+    <div class="mode" id="mode"><i></i><span>通常</span></div>
+    <button id="menu-btn" class="ibtn" type="button" aria-label="メニュー・設定"><img src="assets/ui/icon-gear.webp?v=1" alt=""></button>
+    <button id="exit" class="ibtn" type="button" aria-label="IppO にもどる" hidden>✕</button>
   </header>
   <section class="machine" id="machine">
     <canvas id="board" aria-hidden="true"></canvas>
-    <div class="lcd-wrap" id="lcd-wrap"><canvas id="lcd" aria-label="液晶"></canvas></div>
-    <img class="orn-top" src="assets/gimmicks/wing-orb.webp?v=1" alt="" aria-hidden="true">
-    <img class="orn-bottom" src="assets/ui/ornament-bottom.webp?v=1" alt="" aria-hidden="true">
+    <img class="cloud cloud-l" src="assets/ui/cloud-gold.webp?v=1" alt="" aria-hidden="true">
+    <img class="cloud cloud-r" src="assets/ui/cloud-gold.webp?v=1" alt="" aria-hidden="true">
     <img class="heso-torii" src="assets/gimmicks/torii.webp?v=1" alt="" aria-hidden="true">
-    <div class="yaku" id="yaku" aria-hidden="true"><img src="assets/gimmicks/sword.webp?v=1" alt=""></div>
+    <div class="lcd-frame" id="lcd-frame">
+      <div class="lcd-rays" aria-hidden="true"></div>
+      <div class="lcd-wrap" id="lcd-wrap"><canvas id="lcd" aria-label="液晶"></canvas></div>
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <img class="orn-top" src="assets/gimmicks/wing-orb.webp?v=1" alt="" aria-hidden="true">
+      <img class="orn-bottom" src="assets/ui/ornament-bottom.webp?v=1" alt="" aria-hidden="true">
+      <div class="yaku" id="yaku" aria-hidden="true"><img src="assets/gimmicks/sword.webp?v=1" alt=""></div>
+    </div>
     <div class="aim-hint" id="aim-hint" hidden><img src="assets/ui/arrows.webp?v=1" alt="">右打ち</div>
     <div class="practice" id="practice" hidden>体験モード</div>
   </section>
-  <section class="holds">
-    <div class="hold-row"><span class="lbl">保留</span><div id="holds-heso" class="hold-list"></div></div>
-    <div class="hold-row den"><span class="lbl">電チュー</span><div id="holds-den" class="hold-list"></div></div>
+  <section class="holds" aria-label="保留">
+    <div class="hgroup"><span class="lbl">保留</span><div id="holds-heso" class="hold-list"></div></div>
+    <div class="hgroup den"><span class="lbl">電チュー</span><div id="holds-den" class="hold-list"></div></div>
   </section>
   <section class="controls">
-    <button id="aim" type="button" class="aim">左打ち</button>
-    <button id="fire" type="button" class="fire"><img src="assets/ui/lever.webp?v=1" alt=""><span>発射</span><small>長押し</small></button>
+    <button id="aim" type="button" class="cbtn aim"><img src="assets/ui/arrows.webp?v=1" alt=""><b>左打ち</b><small>タップで切りかえ</small></button>
+    <button id="fire" type="button" class="fire" aria-label="発射"><span class="fire-ring"></span><img src="assets/ui/lever.webp?v=1" alt=""><b>発射</b><small>長押し・タップ</small></button>
     <div class="side">
-      <button id="auto" type="button" class="tog img-btn" aria-label="AUTO"><img src="assets/ui/icon-auto.webp?v=1" alt="AUTO"></button>
-      <button id="skip" type="button" class="img-btn" aria-label="SKIP"><img src="assets/ui/icon-skip.webp?v=1" alt="SKIP"></button>
+      <button id="auto" type="button" class="cbtn tog" aria-label="オート"><i class="led"></i><b>AUTO</b><small>OFF</small></button>
+      <button id="skip" type="button" class="cbtn" aria-label="演出スキップ"><b>SKIP</b><small>演出を飛ばす</small></button>
     </div>
   </section>
   <div class="title" id="title">
@@ -55,9 +61,9 @@
 <script src="pc-verify.js?v=1"></script>
 <script src="pc-assets.js?v=4"></script>
 <script src="pc-audio.js?v=1"></script>
-<script src="pc-art.js?v=2"></script>
+<script src="pc-art.js?v=5"></script>
 <script src="pc-fx.js?v=1"></script>
-<script src="pc-stage.js?v=4"></script>
-<script src="pc.js?v=4"></script>
+<script src="pc-stage.js?v=5"></script>
+<script src="pc.js?v=6"></script>
 </body>
 </html>
