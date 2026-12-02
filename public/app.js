@@ -2894,6 +2894,7 @@ function route() {
   if (h === '/arena') { setActiveNav('games'); return viewArena(); }
   if (h === '/treasure') { setActiveNav('games'); return viewTreasure(); }
   if (h === '/baseball') { setActiveNav('games'); return viewBaseball(); }
+  if (h === '/quiz') { setActiveNav('games'); return viewQuiz(); }
   if (h === '/civ') { setActiveNav('games'); return viewCiv(); }
   if (h === '/bounce' || h.startsWith('/bounce?')) { setActiveNav('games'); return viewBounce(new URLSearchParams(h.split('?')[1] || '').get('room')); }
   if (h === '/horse/race') { setActiveNav('games'); return viewRace(); }
@@ -3213,6 +3214,22 @@ RT.on((m) => {
   toast(`🌠 ${m.name}さんが PROJECT BOUNCE のルーム (${m.stage}) に招待しています。ゲームを開いてルーム ID ${m.room} で参加できます`);
   if (location.hash !== '#/bounce') { const go = confirm(`${m.name}さんから PROJECT BOUNCE の招待です (${m.stage})。いま参加しますか？`); if (go) location.hash = '#/bounce?room=' + m.room; }
 });
+// 早押しクイズ「ハヤオシ」(/games/quiz/ を iframe で開く。画面いっぱい)。いまはテスターだけ
+async function viewQuiz() {
+  let ok = false; try { ok = (await api('/quiz-access', { noAuthPrompt: true })).ok; } catch {}
+  if (!ok) { main.innerHTML = pageHead({ title: 'ハヤオシ', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: 'ハヤオシ', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  $('#quiz-frame')?.remove();
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'quiz-frame'; frame.src = '/games/quiz/'; frame.title = 'ハヤオシ';
+  document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
+  viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
+}
+window.addEventListener('message', (e) => {
+  const f = $('#quiz-frame');
+  if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-quiz') return;
+  if (e.data.type === 'login') openAuth();
+  if (e.data.type === 'exit') location.hash = '#/games';
+});
 // CIVITAS (/games/civ/ を iframe で開く。画面いっぱい)。いまはテスターだけ
 async function viewCiv() {
   let ok = false; try { ok = (await api('/civ-access', { noAuthPrompt: true })).ok; } catch {}
@@ -3293,6 +3310,10 @@ function viewGames() {
       <span class="game-card-art md-art" aria-hidden="true">${'<i>7</i><i>+</i><i>5</i>'}</span>
       <span class="game-card-body"><b>暗算ダッシュ</b><span>60秒で何問とける？ 連続正解でボーナス。今日・今週・これまでのランキングで競おう</span>
         <span class="chip chip-accent">${icon('trend', 'ic-sm')}ランキングつき</span></span>${icon('chevron', 'chev')}</a>
+    <a class="card game-card game-card-new" href="#/quiz" id="quiz-game" style="display:none">
+      <span class="game-card-art mb-art" aria-hidden="true">🔔</span>
+      <span class="game-card-body"><b>ハヤオシ <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>最大 4 人の早押しクイズ。ランク C → B → A → S → SS → X、X からはレート戦。一般教養から少し専門的な問題まで</span>
+        <span class="chip chip-accent">🔔 オンライン対戦</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/civ" id="civ-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🔥</span>
       <span class="game-card-body"><b>CIVITAS <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>原始の大地に 6 歳の子どもとして生まれ、人々とともに生きて文明を育てるオンラインの人生シミュレーション (3D・三人称)</span>
@@ -3330,6 +3351,7 @@ function viewGames() {
   // ブリードモンスターズはテスト中 (テスターにだけ一覧に出す)
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
+  if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ
   if (me) api('/civ-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#civ-game')) $('#civ-game').style.display = ''; }).catch(() => {}); // CIVITAS: テスターだけ
   if (me) api('/bn-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bn-game')) $('#bn-game').style.display = ''; }).catch(() => {}); // PROJECT BOUNCE: テスターだけ // IppO ベースボール: しばらくはテスターだけ
 }
