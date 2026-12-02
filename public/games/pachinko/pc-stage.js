@@ -32,7 +32,7 @@
       this.reelMode = 'big'; // big / mini / hidden
       this.shakeA = 0; this.flashA = 0; this.flashC = '#fff'; this.dim = 0; this.t = 0; this.skipping = false;
       this.hud = null; // RUSH の連チャン数などを出す ({ chain, pts, left, mode })
-      this.pushCb = null; this.idleChar = 'amatsu';
+      this.pushCb = null; this.idleChar = null; // 待機中のキャラは出さない (スポーツシム風の画面)
       this.resize(); window.addEventListener('resize', () => this.resize());
       canvas.addEventListener('pointerdown', () => { if (this.pushCb) { const f = this.pushCb; this.pushCb = null; f(); } });
       let last = performance.now();
@@ -76,7 +76,7 @@
       if (this.shakeA > 0.5) ctx.translate((Math.random() - 0.5) * this.shakeA, (Math.random() - 0.5) * this.shakeA);
       A.bg(ctx, W, H, this.theme, this.t);
       // 待機中のキャラ (通常時)
-      if (this.reelMode === 'big' && !this.layers.some((l) => l.hideIdle)) { ctx.globalAlpha = 0.9; A.char(ctx, this.idleChar, W * 0.935, H + 10, 236, 'stand', 'normal'); ctx.globalAlpha = 1; }
+      if (this.idleChar && this.reelMode === 'big' && !this.layers.some((l) => l.hideIdle)) { ctx.globalAlpha = 0.9; A.char(ctx, this.idleChar, W * 0.935, H + 10, 236, 'stand', 'normal'); ctx.globalAlpha = 1; }
       // 層 (うしろ)
       const now = this.t;
       for (const l of this.layers.slice()) {
@@ -96,40 +96,45 @@
     }
     drawReels(ctx) {
       if (this.reelMode === 'hidden') return;
-      const mini = this.reelMode === 'mini';
-      const size = mini ? 30 : 150, tier = this.tier || 'blue';
+      const mini = this.reelMode === 'mini', tier = this.tier || 'blue';
+      if (mini) { // 小さなカード (バトル中は左上)
+        for (let i = 0; i < 3; i++) { const r = this.reels[i], x = 22 + i * 28, y = 24; A.cardPanel(ctx, x, y, 24, 32, r.gold ? 'gold' : tier, false, this.t); A.cardDigit(ctx, r.spin ? Math.floor(r.pos) % 9 + 1 : r.val, x, y, 30, r.gold ? 'gold' : tier); }
+        return;
+      }
+      const cw = 168, ch = 236;
       for (let i = 0; i < 3; i++) {
-        const r = this.reels[i];
-        const x = mini ? 24 + i * 24 : W * (0.27 + i * 0.23), y = mini ? 24 : H * 0.47 - r.bounce * r.bounce * 16;
-        const t = r.gold ? 'gold' : tier;
-        if (!mini && r.flash > 0) { // 止まった瞬間の光の輪
-          ctx.save(); ctx.globalCompositeOperation = 'lighter'; const k = 1 - r.flash, col = (A.TIER[t] || A.TIER.blue).glow;
-          ctx.globalAlpha = r.flash * 0.8; ctx.strokeStyle = col; ctx.lineWidth = 6 * r.flash; ctx.beginPath(); ctx.arc(x, y, size * (0.35 + k * 0.4), 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = A.rg(ctx, x, y, 2, size * 0.6, [[0, col + '88'], [1, col + '00']]); ctx.fillRect(x - size, y - size, size * 2, size * 2); ctx.restore();
-        }
+        const r = this.reels[i], t = r.gold ? 'gold' : tier;
+        const x = W * (0.21 + i * 0.29), y = H * 0.5;
+        const sc = 1 + r.bounce * r.bounce * 0.12; // 止まった瞬間に少し大きく
+        ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.translate(-x, -y);
+        A.cardPanel(ctx, x, y, cw, ch, t, r.glow || r.gold || r.flash > 0.2, this.t);
+        ctx.save(); ctx.beginPath(); ctx.roundRect(x - cw / 2 + 2, y - ch / 2 + 2, cw - 4, ch - 4, 14); ctx.clip();
         if (r.spin) {
-          const v = Math.floor(r.pos) % 9 + 1, f = r.pos % 1, gap = size * 1.05;
-          ctx.save(); ctx.beginPath(); ctx.rect(x - size * 0.7, y - size * 0.62, size * 1.4, size * 1.24); ctx.clip();
-          const blur = Math.min(1, r.speed / 30);
+          const v = Math.floor(r.pos) % 9 + 1, f = r.pos % 1, gap = ch * 0.92, blur = Math.min(1, r.speed / 30);
           for (const [dv, oy] of [[v, f * gap], [(v % 9) + 1, (f - 1) * gap]]) {
-            A.digit(ctx, dv, x, y + oy, size, { tier: t, alpha: 1 - blur * 0.35 });
-            if (blur > 0.5) A.digit(ctx, dv, x, y + oy - size * 0.18, size, { tier: t, alpha: 0.25 }); // ぶれ
+            A.cardDigit(ctx, dv, x, y + oy, ch, t, { alpha: 1 - blur * 0.4 });
+            if (blur > 0.5) A.cardDigit(ctx, dv, x, y + oy - ch * 0.14, ch, t, { alpha: 0.2 });
           }
-          ctx.restore();
-        } else A.digit(ctx, r.val, x, y, size, { tier: t, glow: r.glow || r.gold, alpha: r.alpha, scale: 1 + r.bounce * 0.08 });
+          const sh = ctx.createLinearGradient(0, y - ch / 2, 0, y + ch / 2); sh.addColorStop(0, 'rgba(6,10,22,.85)'); sh.addColorStop(0.25, 'rgba(6,10,22,0)'); sh.addColorStop(0.75, 'rgba(6,10,22,0)'); sh.addColorStop(1, 'rgba(6,10,22,.85)');
+          ctx.fillStyle = sh; ctx.fillRect(x - cw / 2, y - ch / 2, cw, ch);
+        } else A.cardDigit(ctx, r.val, x, y, ch, t, { glow: r.glow || r.gold, alpha: r.alpha });
+        ctx.restore();
+        if (r.flash > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = r.flash * 0.5; ctx.fillStyle = A.CARD_COL[t] || '#3b9cff'; ctx.beginPath(); ctx.roundRect(x - cw / 2, y - ch / 2, cw, ch, 16); ctx.fill(); ctx.restore(); }
+        ctx.restore();
       }
     }
     drawHud(ctx) {
       const h = this.hud; if (!h) return;
+      const up = h.mode === 'upper', col = up ? '#ff8a2b' : '#2fd27a';
       ctx.save();
-      const up = h.mode === 'upper';
-      if (!IMG.draw(ctx, 'ui/banner', W - 113, 38, 232, { filter: up ? 'hue-rotate(0deg)' : 'hue-rotate(-60deg) saturate(1.3)' })) {
-        ctx.fillStyle = up ? 'rgba(60,10,90,.75)' : 'rgba(0,30,70,.7)'; ctx.fillRect(W - 220, 6, 214, 64);
-        ctx.strokeStyle = up ? '#ffd23c' : '#4fd8ff'; ctx.lineWidth = 2; ctx.strokeRect(W - 220, 6, 214, 64);
-      }
-      F.bigText(ctx, h.chain + '連', W - 160, 38, 34, up ? 'gold' : 'blue');
-      ctx.font = '700 13px sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
-      ctx.fillText(`TOTAL ${h.pts.toLocaleString()}pt`, W - 108, 30); ctx.fillText(`残り ${h.left} 回`, W - 108, 54);
+      ctx.fillStyle = 'rgba(9,15,30,.88)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.shadowColor = col; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.roundRect(W - 206, 10, 196, 58, 12); ctx.fill(); ctx.shadowBlur = 0; ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 34px "SF Pro Display","Arial Black",sans-serif'; ctx.fillText(String(h.chain), W - 194, 54);
+      const nw = ctx.measureText(String(h.chain)).width;
+      ctx.fillStyle = col; ctx.font = '800 14px sans-serif'; ctx.fillText('連', W - 192 + nw, 54);
+      ctx.fillStyle = '#8a98b8'; ctx.font = '700 11px sans-serif'; ctx.fillText('TOTAL', W - 112, 30); ctx.fillText('残り', W - 112, 56);
+      ctx.fillStyle = '#ffffff'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'right'; ctx.fillText(h.pts.toLocaleString(), W - 20, 30); ctx.fillText(h.left + ' 回', W - 20, 56);
       ctx.restore();
     }
 

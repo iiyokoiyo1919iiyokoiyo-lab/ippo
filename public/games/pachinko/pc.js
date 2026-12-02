@@ -44,6 +44,28 @@
     else { st = E.create(C, randSeed()); }
     save();
   }
+  // ── 成長・イベント・ミッション・記録 (ふつうのモードだけ。体験モードでは進まない) ──
+  const PG = window.PC_PROGRESS;
+  let prog = PG.restore(LS.get('pc_progress')) || PG.create();
+  PG.fillMissions(prog, Math.random);
+  const saveProg = () => LS.set('pc_progress', prog);
+  let lastSubmit = 0;
+  function submitScore(force) { // 世界ランキングへ (概算)
+    if (slot !== 'main' || (!force && Date.now() - lastSubmit < 60000)) return;
+    lastSubmit = Date.now();
+    try { fetch('/api/pachinko/score', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(PG.scoreOf(prog)) }).catch(() => {}); } catch {}
+  }
+  function progEvent(ev) {
+    if (slot !== 'main') return;
+    const out = PG.onEvent(prog, ev, Math.random);
+    if (out.balls) { st.points += out.balls; save(); }
+    out.pops.forEach((x) => pop(x.text, x.kind));
+    out.events.forEach((x) => eventBanner(x));
+    out.levelUps.forEach((l) => { eventBanner({ kind: 'level', text: `LEVEL UP!  Lv ${l.lv}`, sub: l.title, reward: l.reward }); AU.se('win'); });
+    out.done.forEach((m) => { eventBanner({ kind: 'mission', text: 'ミッション達成', sub: m.text, reward: m.reward }); });
+    if (out.levelUps.length || ev.type === 'rushEnd') submitScore(true);
+    saveProg(); renderProgress();
+  }
   let saveTimer = null;
   function save() { clearTimeout(saveTimer); saveTimer = null; LS.set(slot === 'main' ? 'pc_state' : 'pc_state_practice', st); }
   function saveSoon() { if (!saveTimer) saveTimer = setTimeout(save, 600); }
@@ -98,23 +120,26 @@
     g.clearRect(0, 0, BW, BH);
     // 背景: 深い紫と紺 (モードで色が変わる)
     const bgG = g.createRadialGradient(BW / 2, L.lb, 10, BW / 2, L.lb, Math.max(BW, BH));
-    const c0 = mode === 'rush' ? '#0a2a5a' : mode === 'upper' ? '#3a1260' : '#26124a';
-    bgG.addColorStop(0, c0); bgG.addColorStop(0.55, '#100828'); bgG.addColorStop(1, '#05030c'); g.fillStyle = bgG; g.fillRect(0, 0, BW, BH);
+    const c0 = mode === 'rush' ? '#0c2a22' : mode === 'upper' ? '#2a1808' : '#0f1c38';
+    bgG.addColorStop(0, c0); bgG.addColorStop(0.6, '#0a1222'); bgG.addColorStop(1, '#070b16'); g.fillStyle = bgG; g.fillRect(0, 0, BW, BH);
     // 魔法陣 (薄く・ゆっくり回る)
     const rest = BH - L.lb, mcx = BW / 2, mcy = L.lb + rest * 0.52, mr = Math.min(BW * 0.46, rest * 0.62 + BW * 0.12);
-    g.save(); g.globalAlpha = mode === 'normal' ? 0.16 : 0.26; F.magicCircle(g, mcx, mcy, mr, now * 0.12, mode === 'rush' ? '#4fd8ff' : mode === 'upper' ? '#ffd23c' : '#b08a40', 1); g.restore();
+    // 細い同心円 (ゆっくり回るレーダーのような模様)
+    g.save(); g.strokeStyle = mode === 'rush' ? '#2fd27a' : mode === 'upper' ? '#ff8a2b' : '#3b9cff'; g.globalAlpha = 0.12; g.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) { g.beginPath(); g.arc(mcx, mcy, mr * k / 3, 0, Math.PI * 2); g.stroke(); }
+    g.globalAlpha = 0.25; g.beginPath(); g.arc(mcx, mcy, mr, now * 0.4, now * 0.4 + 0.9); g.stroke(); g.restore();
     // 光の粒
     g.save(); g.globalCompositeOperation = 'lighter';
     for (const m of motes) { m.y -= m.s * dt; if (m.y < -0.02) { m.y = 1.02; m.x = Math.random(); } const x = (m.x + Math.sin(now * 0.6 + m.p) * 0.01) * BW, y = m.y * BH, a = 0.35 + 0.35 * Math.sin(now * 2 + m.p);
-      const gr = g.createRadialGradient(x, y, 0, x, y, m.r * 3); gr.addColorStop(0, `rgba(255,220,140,${a})`); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.fillRect(x - m.r * 3, y - m.r * 3, m.r * 6, m.r * 6); }
+      const gr = g.createRadialGradient(x, y, 0, x, y, m.r * 3); gr.addColorStop(0, `rgba(120,180,255,${a * 0.8})`); gr.addColorStop(1, 'rgba(120,180,255,0)'); g.fillStyle = gr; g.fillRect(x - m.r * 3, y - m.r * 3, m.r * 6, m.r * 6); }
     g.restore();
     // レール (金)
-    g.strokeStyle = '#c9a24a'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(BW * 0.012, BH); g.lineTo(BW * 0.012, L.ly); g.quadraticCurveTo(BW * 0.015, 2, BW * 0.5, 2); g.stroke();
+    g.strokeStyle = '#2a3a5e'; g.lineWidth = 2; g.beginPath(); g.moveTo(BW * 0.012, BH); g.lineTo(BW * 0.012, L.ly); g.quadraticCurveTo(BW * 0.015, 2, BW * 0.5, 2); g.stroke();
     // 釘 (控えめ)
-    g.fillStyle = 'rgba(200,200,225,.55)'; for (const [x, y] of pins) { g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(150,175,220,.35)'; for (const [x, y] of pins) { g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fill(); }
     // ヘソ (始動口)
     const [hx, hy] = L.heso, pf = (pocketFlash.heso = Math.max(0, pocketFlash.heso - dt * 3));
-    g.fillStyle = pf ? `rgba(255,210,60,${0.4 + pf})` : '#5a1020'; g.beginPath(); g.roundRect(hx - 18, hy - 6, 36, 14, 4); g.fill(); g.strokeStyle = '#ffd23c'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = pf ? `rgba(255,138,43,${0.4 + pf})` : '#121c33'; g.beginPath(); g.roundRect(hx - 18, hy - 6, 36, 14, 5); g.fill(); g.strokeStyle = '#ff8a2b'; g.lineWidth = 1.5; g.stroke();
     g.font = '700 9px sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('START', hx, hy + 5);
     // 電チュー (RUSH 中は開く)
     const [dx, dy] = L.den, open = st && st.mode !== 'normal' && !st.bonus, df = (pocketFlash.den = Math.max(0, pocketFlash.den - dt * 3));
@@ -169,7 +194,7 @@
     prevDen = upd($('#holds-den'), showD, prevDen, true);
   }
   function renderTop() {
-    $('#pts').textContent = Math.floor(st.points).toLocaleString();
+    const ptsTxt = Math.floor(st.points).toLocaleString(), pe = $('#pts'); if (pe.textContent !== ptsTxt && st.points > (renderTop.lastPts || 0) + 50) { pe.parentNode.classList.remove('up'); void pe.offsetWidth; pe.parentNode.classList.add('up'); } renderTop.lastPts = st.points; pe.textContent = ptsTxt;
     $('#spins').textContent = st.stats.spins.toLocaleString();
     const m = $('#mode');
     m.className = 'mode ' + (st.bonus ? 'bonus' : st.mode === 'normal' ? '' : st.mode);
@@ -179,6 +204,9 @@
     $('#aim-hint').hidden = !(needRight && aim !== 'right');
     $('#practice').hidden = slot !== 'practice';
     if (st.mode !== 'normal') stage.hud = { chain: st.chain, pts: st.chainPts, left: st.stLeft, mode: st.mode };
+    $('#hits').textContent = (slot === 'main' ? prog.rec.hits : st.stats.hits).toLocaleString();
+    $('#best').textContent = (slot === 'main' ? Math.max(prog.rec.maxChain, st.chain) : st.stats.maxChain) + '連';
+    if (slot === 'main' && prog.chance > 0 && st.mode === 'normal' && !st.bonus) { m.className = 'mode chance'; m.lastChild.textContent = `チャンス ${prog.chance}`; }
   }
 
   // ── 発射 ──
@@ -208,20 +236,22 @@
     busy = true;
     try {
       const c = E.startSpin(C, st); save(); renderHolds(); renderTop();
+      progEvent({ type: 'spin' }); progEvent({ type: 'points', points: st.points });
       const h = c.hold;
       let fx = h.fx;
       if (c.mode === 'normal') {
         if (!fx) { fx = dir.planNormal(h); fx.shown = fx.color; }
         const fast = st.heso.length >= 2;
         await stage.playNormal(fx, { fast, holdChange: fx.holdChange });
+        if (fx.reach) progEvent({ type: 'reach', hit: !!h.hit });
       } else {
         fx = dir.planRush(h, st);
         stage.hud = { chain: st.chain, pts: st.chainPts, left: st.stLeft, mode: st.mode };
         await stage.playRush(fx, { mode: c.mode, rushMode: st.rushMode, left: st.stLeft });
       }
       const r = E.finishSpin(C, st); save(); renderTop();
-      if (r.hit) await runBonus(r.bonus);
-      else if (r.rushEnd) { await stage.rushEnd(r.rushEnd); toast(`RUSH 終了: ${r.rushEnd.chain}連・${r.rushEnd.pts.toLocaleString()}pt`); }
+      if (r.hit) { progEvent({ type: 'hit', from: r.bonus.from, pt: r.bonus.pt }); await runBonus(r.bonus); }
+      else if (r.rushEnd) { await stage.rushEnd(r.rushEnd); progEvent({ type: 'rushEnd', chain: r.rushEnd.chain, pts: r.rushEnd.pts }); showRushResult(r.rushEnd); }
     } catch (e) { console.warn(e); }
     finally { busy = false; document.getElementById('app').classList.remove('fx-hit'); save(); renderTop(); renderHolds(); }
   }
@@ -232,6 +262,11 @@
     let rushMode = st.rushMode;
     if (b.from === 'normal' && b.kind === 'rush') rushMode = await chooseRushMode();
     const res = E.finishBonus(C, st, rushMode); save(); renderTop();
+    pop('+' + b.pt.toLocaleString(), 'hit');
+    if (b.from === 'normal' && res.next === 'rush') progEvent({ type: 'rushIn' });
+    if (b.from === 'rush' && res.next === 'upper') progEvent({ type: 'upperIn' });
+    if (res.next !== 'normal') progEvent({ type: 'chain', chain: res.chain });
+    progEvent({ type: 'points', points: st.points });
     if (b.from === 'normal' && res.next === 'rush') await stage.rushIntro(rushMode);
     else if (b.from === 'rush' && res.next === 'upper') await stage.upperIntro();
     else if (res.next === 'normal') { stage.theme = 'shrine'; AU.bgm('normal'); stage.reelMode = 'big'; }
@@ -326,6 +361,8 @@
       <button data-a="play">▶ ${slot === 'main' ? '遊ぶ (つづける)' : 'ふつうのモードにもどる'}<small>持ち点 ${Math.floor(st.points).toLocaleString()}・${esc(st.mode === 'normal' ? '通常' : st.mode === 'upper' ? C.SPEC.upper.name : C.SPEC.rush.name)}</small></button>
       <button data-a="rush">⚡ ${esc(C.SPEC.rush.name)} 体験<small>RUSH の状態から遊ぶ (体験用。ふつうの持ち点・記録とは別)</small></button>
       <button data-a="upper">👑 ${esc(C.SPEC.upper.name)} 体験<small>上位 RUSH の状態から遊ぶ (体験用)</small></button>
+      <button data-a="record">📈 記録・プレイ履歴<small>累計・最高記録・これまでの出来事</small></button>
+      <button data-a="world">🏆 世界ランキング<small>みんなの記録とくらべる (概算)</small></button>
       <button data-a="gallery">🎬 演出ギャラリー<small>演出をひとつずつ見る</small></button>
       <button data-a="spec">⚙️ スペック設定<small>確率・突入率・継続率・出玉</small></button>
       <button data-a="verify">📊 確率の検証<small>設定どおりの確率になっているか、何十万回も回して確かめる</small></button>
@@ -337,6 +374,8 @@
       const a = b.dataset.a;
       if (a === 'play') { if (slot !== 'main') { if (busy) stage.skip(); save(); loadState('main'); resetView(); } close(); }
       else if (a === 'rush' || a === 'upper') startPractice(a);
+      else if (a === 'record') showRecord();
+      else if (a === 'world') showWorld();
       else if (a === 'gallery') showGallery();
       else if (a === 'spec') showSpec();
       else if (a === 'verify') showVerify();
@@ -349,7 +388,7 @@
     stage.theme = st.mode === 'upper' ? 'upper' : st.mode === 'rush' ? 'rush' : 'shrine'; stage.reelMode = 'big';
     stage.hud = st.mode !== 'normal' ? { chain: st.chain, pts: st.chainPts, left: st.stLeft, mode: st.mode } : null;
     AU.bgm(st.mode === 'normal' ? 'normal' : st.mode);
-    setAim(st.mode === 'normal' ? 'left' : 'right'); renderTop(); renderHolds();
+    setAim(st.mode === 'normal' ? 'left' : 'right'); renderTop(); renderHolds(); if (typeof renderProgress === 'function') try { renderProgress(); } catch {}
   }
   function startPractice(kind) {
     if (busy) stage.skip();
@@ -481,20 +520,83 @@
     };
   }
 
+  // ── 成長の表示 (レベル・経験値・ミッション) ──
+  function renderProgress() {
+    const need = PG.PROG.need(prog.lv);
+    $('#lv').textContent = prog.lv; $('#ltitle').textContent = PG.titleOf(prog.lv);
+    $('#xpbar').style.width = Math.min(100, prog.xp / need * 100) + '%'; $('#xptext').textContent = `${prog.xp} / ${need} XP`;
+    $('#missions').innerHTML = slot !== 'main' ? '<div class="ms off">体験モードではミッション・記録は進みません</div>' : prog.missions.map((m) => `<div class="ms"><span class="mt">${esc(m.text)}</span><div class="mb"><i style="width:${Math.min(100, m.got / m.n * 100)}%"></i></div><span class="mn">${Math.min(m.got, m.n)}/${m.n}</span><span class="mr">+${m.reward.toLocaleString()}</span></div>`).join('');
+  }
+  // ポップアップ (玉の獲得)
+  function pop(text, kind) {
+    const el = document.createElement('div'); el.className = 'pop ' + (kind || ''); el.textContent = text;
+    const fr = $('#lcd-frame').getBoundingClientRect(), mr = $('#machine').getBoundingClientRect();
+    el.style.left = (fr.left - mr.left + fr.width * (0.3 + Math.random() * 0.4)) + 'px'; el.style.top = (fr.top - mr.top + fr.height * 0.55) + 'px';
+    $('#machine').append(el); setTimeout(() => el.remove(), 1400);
+    if (kind === 'hit') for (let i = 0; i < 14; i++) { const d = document.createElement('i'); d.className = 'spark'; d.style.left = el.style.left; d.style.top = el.style.top; d.style.setProperty('--dx', (Math.random() - 0.5) * 220 + 'px'); d.style.setProperty('--dy', (-40 - Math.random() * 120) + 'px'); $('#machine').append(d); setTimeout(() => d.remove(), 900); }
+  }
+  // イベントのお知らせ (上から出るカード)
+  const evQueue = []; let evBusy = false;
+  function eventBanner(x) { evQueue.push(x); if (!evBusy) nextEvent(); }
+  function nextEvent() {
+    const x = evQueue.shift(); if (!x) { evBusy = false; return; } evBusy = true;
+    const el = $('#event'); el.className = 'event show ' + x.kind;
+    el.innerHTML = `<i></i><div><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div>${x.reward ? `<em>+${x.reward.toLocaleString()}</em>` : ''}`;
+    if (x.reward) AU.se('gold'); else AU.se('chance');
+    setTimeout(() => { el.className = 'event ' + x.kind; setTimeout(nextEvent, 350); }, 2200);
+  }
+  // RUSH の結果のまとめ
+  function showRushResult(r) {
+    openPanel(head('RUSH 結果') + `<div class="result"><div class="rbig"><small>連チャン</small><b>${r.chain}<em>連</em></b></div><div class="rbig o"><small>獲得</small><b>${r.pts.toLocaleString()}<em>玉</em></b></div></div>
+      <div class="rrow"><span>最高連チャン</span><b>${Math.max(prog.rec.maxChain, r.chain)} 連</b></div><div class="rrow"><span>RUSH 最高獲得</span><b>${prog.rec.bestRush.toLocaleString()} 玉</b></div>
+      <div class="btns"><button class="btn pri" type="button" data-ok>OK</button></div>`);
+    $('#panel').onclick = (e) => { if (e.target.closest('[data-ok]')) close(); };
+    if (settings.auto) setTimeout(() => { if ($('#panel .result')) close(); }, 3500);
+  }
+  // 記録・プレイ履歴
+  function showRecord() {
+    const r = prog.rec, ic = { level: '⬆', mission: '✔', event: '★', hit: '●', rush: '⚡', upper: '♛', rushEnd: '■' };
+    const t = (a) => { const d = new Date(a); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    openPanel(head('記録') + `<div class="cards4">
+      <div><small>累計獲得玉</small><b>${r.totalOut.toLocaleString()}</b></div><div><small>最高持ち玉</small><b>${r.bestPoints.toLocaleString()}</b></div>
+      <div><small>総抽選回数</small><b>${r.spins.toLocaleString()}</b></div><div><small>大当たり</small><b>${r.hits.toLocaleString()}</b></div>
+      <div><small>RUSH 突入</small><b>${r.rushIn}</b></div><div><small>最高連チャン</small><b>${r.maxChain} 連</b></div>
+      <div><small>RUSH 最高獲得</small><b>${r.bestRush.toLocaleString()}</b></div><div><small>レベル</small><b>Lv ${prog.lv}</b></div>
+      <div><small>イベント</small><b>${r.events}</b></div><div><small>ミッション達成</small><b>${r.missions}</b></div></div>
+      <h3>プレイ履歴</h3>${prog.history.length ? `<div class="hist">${prog.history.slice(0, 40).map((h) => `<div class="hi ${h.kind}"><span class="ic">${ic[h.kind] || '・'}</span><span class="tx">${esc(h.text)}</span>${h.pts ? `<b>+${h.pts.toLocaleString()}</b>` : '<b></b>'}<small>${t(h.at)}</small></div>`).join('')}</div>` : '<p>まだありません</p>'}`);
+  }
+  // 世界ランキング (サーバーに送った記録の概算)
+  const RK = [['totalOut', '累計獲得'], ['bestRush', 'RUSH 最高'], ['maxChain', '最高連'], ['level', 'レベル'], ['hits', '大当たり'], ['spins', '総回転']];
+  async function showWorld(key) {
+    key = key || 'totalOut'; submitScore(true);
+    const fmt = (r) => key === 'maxChain' ? r.maxChain + ' 連' : key === 'level' ? 'Lv ' + r.level : r[key].toLocaleString();
+    openPanel(head('世界ランキング') + `<div class="tabs">${RK.map(([k, n]) => `<button type="button" data-k="${k}" class="${k === key ? 'on' : ''}">${n}</button>`).join('')}</div><div id="wr"><p class="note">読みこみ中…</p></div>`);
+    $('#panel').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) showWorld(b.dataset.k); };
+    let d = null; try { await new Promise((r) => setTimeout(r, 400)); const res = await fetch('/api/pachinko/ranking?key=' + key, { credentials: 'same-origin' }); if (res.ok) d = await res.json(); } catch {}
+    const el = $('#wr'); if (!el) return;
+    if (!d) { el.innerHTML = '<p class="note">ランキングを読めませんでした (IppO にログインしていると見られます)</p>'; return; }
+    el.innerHTML = (d.me ? `<div class="me-rank"><small>あなた</small><b>${d.me.place} 位</b><span>/ ${d.total} 人</span><em>${esc(fmt(d.me))}</em></div>` : '') +
+      `<div class="wr">${d.ranking.map((r) => `<div class="wr-row ${r.me ? 'me' : ''} p${r.place}"><span class="pl">${r.place}</span><span class="nm">${esc(r.name)}<small>Lv ${r.level}・${r.spins.toLocaleString()} 回転</small></span><b>${esc(fmt(r))}</b></div>`).join('') || '<p class="note">まだ記録がありません</p>'}</div><p class="note">記録はブラウザから送った値の概算です (ありえない値は上限で切っています)。</p>`;
+  }
+  setInterval(() => submitScore(false), 60000);
+  window.addEventListener('pagehide', () => submitScore(true));
+
   // ── IppO の中で開いたとき ──
   if (window.parent !== window) { const x = $('#exit'); x.hidden = false; x.onclick = () => window.parent.postMessage({ source: 'ippo-pachinko', type: 'exit' }, location.origin); }
 
   // ── はじめる ──
   loadState('main');
   sizeBoard(); window.addEventListener('resize', sizeBoard);
-  resetView();
+  resetView(); renderProgress();
+  $('#rank-btn').onclick = () => { AU.se('tap'); showWorld(); };
+  $('#rec-btn').onclick = () => { AU.se('tap'); showRecord(); };
   // タイトル画面 (素材を読みこむあいだ。タップで音が鳴るようになる)
   const title = $('#title');
-  const prog = setInterval(() => { const pr = window.PC_IMG ? window.PC_IMG.progress : 1; $('#title-prog').style.width = Math.round(pr * 100) + '%'; }, 120);
+  const titleProg = setInterval(() => { const pr = window.PC_IMG ? window.PC_IMG.progress : 1; $('#title-prog').style.width = Math.round(pr * 100) + '%'; }, 120);
   if (window.PC_IMG) window.PC_IMG.ready.then(() => { $('#title-prog').style.width = '100%'; lastHoldIds = ''; });
   $('#title-start').onclick = () => {
     AU.init(); AU.se('kyuin'); AU.bgm(st.mode === 'normal' ? 'normal' : st.mode);
-    clearInterval(prog); title.classList.add('hide'); setTimeout(() => title.remove(), 600);
+    clearInterval(titleProg); title.classList.add('hide'); setTimeout(() => title.remove(), 600);
     if (!LS.get('pc_seen')) { LS.set('pc_seen', 1); setTimeout(showData, 400); }
   };
   window.__pc = { get st() { return st; }, stage, E, C, dir, settings, playGallery, get busy() { return busy; } };

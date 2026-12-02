@@ -4,53 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>神域ノ刻</title>
-<link rel="stylesheet" href="pc.css?v=7">
+<link rel="stylesheet" href="pc.css?v=9">
 </head>
 <body>
 <div id="app" data-mode="normal">
   <header class="top">
-    <div class="st st-pts"><small>持ち点</small><b id="pts">0</b><em>pt</em></div>
-    <div class="st st-spins"><small>回転数</small><b id="spins">0</b></div>
+    <div class="brand"><b>神域ノ刻</b><small>PACHINKO SIM</small></div>
     <div class="mode" id="mode"><i></i><span>通常</span></div>
-    <button id="menu-btn" class="ibtn" type="button" aria-label="メニュー・設定"><img src="assets/ui/icon-gear.webp?v=1" alt=""></button>
-    <button id="exit" class="ibtn" type="button" aria-label="IppO にもどる" hidden>✕</button>
+    <button id="rec-btn" class="ibtn" type="button" aria-label="記録"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></button>
+    <button id="rank-btn" class="ibtn" type="button" aria-label="世界ランキング"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H3v2a4 4 0 0 0 4 4M17 6h4v2a4 4 0 0 1-4 4" /></svg></button>
+    <button id="menu-btn" class="ibtn" type="button" aria-label="メニュー・設定"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+    <button id="exit" class="ibtn" type="button" aria-label="IppO にもどる" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
   </header>
+  <section class="stats">
+    <div class="stat main"><small>持ち玉</small><b id="pts">0</b></div>
+    <div class="stat"><small>総回転</small><b id="spins">0</b></div>
+    <div class="stat"><small>大当たり</small><b id="hits">0</b></div>
+    <div class="stat"><small>最高連</small><b id="best">0連</b></div>
+  </section>
+  <section class="lvbar"><span class="lv">Lv<b id="lv">1</b></span><span class="lt" id="ltitle">見習い</span><div class="xp"><i id="xpbar"></i></div><small id="xptext"></small></section>
   <section class="machine" id="machine">
     <canvas id="board" aria-hidden="true"></canvas>
-    <img class="cloud cloud-l" src="assets/ui/cloud-gold.webp?v=1" alt="" aria-hidden="true">
-    <img class="cloud cloud-r" src="assets/ui/cloud-gold.webp?v=1" alt="" aria-hidden="true">
-    <img class="heso-torii" src="assets/gimmicks/torii.webp?v=1" alt="" aria-hidden="true">
     <div class="lcd-frame" id="lcd-frame">
-      <div class="lcd-rays" aria-hidden="true"></div>
       <div class="lcd-wrap" id="lcd-wrap"><canvas id="lcd" aria-label="液晶"></canvas></div>
-      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-      <img class="orn-top" src="assets/gimmicks/wing-orb.webp?v=1" alt="" aria-hidden="true">
-      <img class="orn-bottom" src="assets/ui/ornament-bottom.webp?v=1" alt="" aria-hidden="true">
       <div class="yaku" id="yaku" aria-hidden="true"><img src="assets/gimmicks/sword.webp?v=1" alt=""></div>
     </div>
-    <div class="aim-hint" id="aim-hint" hidden><img src="assets/ui/arrows.webp?v=1" alt="">右打ち</div>
+    <div class="aim-hint" id="aim-hint" hidden>右打ち ▶▶</div>
     <div class="practice" id="practice" hidden>体験モード</div>
+    <div class="event" id="event" aria-live="polite"></div>
   </section>
-  <section class="holds" aria-label="保留">
-    <div class="hgroup"><span class="lbl">保留</span><div id="holds-heso" class="hold-list"></div></div>
-    <div class="hgroup den"><span class="lbl">電チュー</span><div id="holds-den" class="hold-list"></div></div>
+  <section class="info">
+    <div class="ibox"><small>保留</small><div id="holds-heso" class="hold-list"></div></div>
+    <div class="ibox den"><small>電チュー</small><div id="holds-den" class="hold-list"></div></div>
   </section>
+  <section class="missions" id="missions"></section>
   <section class="controls">
-    <button id="aim" type="button" class="cbtn aim"><img src="assets/ui/arrows.webp?v=1" alt=""><b>左打ち</b><small>タップで切りかえ</small></button>
-    <button id="fire" type="button" class="fire" aria-label="発射"><span class="fire-ring"></span><img src="assets/ui/lever.webp?v=1" alt=""><b>発射</b><small>長押し・タップ</small></button>
+    <button id="aim" type="button" class="cbtn aim"><b>左打ち</b><small>ヘソをねらう</small></button>
+    <button id="fire" type="button" class="fire" aria-label="発射"><span class="fire-ring"></span><b>発射</b><small>長押し・タップ</small></button>
     <div class="side">
       <button id="auto" type="button" class="cbtn tog" aria-label="オート"><i class="led"></i><b>AUTO</b><small>OFF</small></button>
-      <button id="skip" type="button" class="cbtn" aria-label="演出スキップ"><b>SKIP</b><small>演出を飛ばす</small></button>
+      <button id="skip" type="button" class="cbtn" aria-label="演出スキップ"><b>SKIP</b><small>演出</small></button>
     </div>
   </section>
   <div class="title" id="title">
-    <img class="title-bg" src="assets/backgrounds/title.webp?v=1" alt="">
-    <img class="title-art" src="assets/backgrounds/title.webp?v=1" alt="アマツ・ミコト・コハク・ヤミガミ">
-    <div class="title-logo"><img src="assets/gimmicks/wing-orb.webp?v=1" alt=""><b>神域ノ刻</b><small>ULTIMATE FANTASY PACHINKO</small></div>
-    <img class="title-777" src="assets/ui/digits-777.webp?v=1" alt="">
+    <div class="title-logo"><small>PACHINKO SIMULATOR</small><b>神域ノ刻</b><span>育てて、引いて、記録をのこす</span></div>
+    <div class="title-cards"><i>7</i><i>7</i><i>7</i></div>
     <div class="title-bar"><i id="title-prog"></i></div>
-    <button id="title-start" type="button"><img src="assets/ui/icon-play.webp?v=1" alt="">タップでスタート</button>
-    <p class="title-note">ゲームの中だけのポイントで遊びます (お金・コインは使いません)</p>
+    <button id="title-start" type="button">スタート</button>
+    <p class="title-note">ゲームの中だけの玉で遊びます (お金・コインは使いません)</p>
   </div>
   <div class="overlay" id="overlay" hidden><div class="panel" id="panel"></div></div>
   <div class="toast" id="toast" hidden></div>
@@ -60,10 +61,11 @@
 <script src="pc-director.js?v=1"></script>
 <script src="pc-verify.js?v=1"></script>
 <script src="pc-assets.js?v=4"></script>
+<script src="pc-progress.js?v=1"></script>
 <script src="pc-audio.js?v=1"></script>
-<script src="pc-art.js?v=5"></script>
+<script src="pc-art.js?v=9"></script>
 <script src="pc-fx.js?v=1"></script>
-<script src="pc-stage.js?v=5"></script>
-<script src="pc.js?v=8"></script>
+<script src="pc-stage.js?v=10"></script>
+<script src="pc.js?v=9"></script>
 </body>
 </html>

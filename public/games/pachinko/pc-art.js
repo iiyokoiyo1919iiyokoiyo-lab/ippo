@@ -267,7 +267,25 @@
   };
   // 背景の画像 (assets/backgrounds)。テーマごとに 1 枚
   const BG_IMG = { shrine: 'shrine', dusk: 'sakura-night', zone: 'inferno', storm: 'forest', void: 'hell', rush: 'vortex', upper: 'heaven', night: 'night', castle: 'sky-castle', temple: 'temple', palace: 'palace' };
+  // スポーツシミュレーション風の平らな背景 (通常・RUSH・上位 RUSH)。濃い紺 + 細い格子 + 光の帯
+  const FLAT = { shrine: ['#0c1630', '#060a16', '#3b9cff'], rush: ['#0a2a22', '#04100c', '#2fd27a'], upper: ['#2e1a0a', '#0e0804', '#ff8a2b'] };
+  function flatBg(ctx, w, h, theme, t) {
+    const F = FLAT[theme]; if (!F) return false;
+    const g = ctx.createRadialGradient(w / 2, h * 0.45, 10, w / 2, h * 0.45, w * 0.75); g.addColorStop(0, F[0]); g.addColorStop(1, F[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.save(); ctx.strokeStyle = F[2]; ctx.globalAlpha = 0.07; ctx.lineWidth = 1;
+    const step = 32, off = (t * (theme === 'shrine' ? 6 : 40)) % step;
+    for (let x = -step + off; x < w; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.moveTo(0, h * 0.86); ctx.lineTo(w, h * 0.86); ctx.stroke();
+    // ゆっくり横切る光の帯
+    const sx = ((t * 0.12) % 1.6 - 0.3) * w; const lg2 = ctx.createLinearGradient(sx - 120, 0, sx + 120, 0); lg2.addColorStop(0, 'rgba(255,255,255,0)'); lg2.addColorStop(0.5, 'rgba(255,255,255,.05)'); lg2.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.globalAlpha = 1; ctx.fillStyle = lg2; ctx.fillRect(sx - 120, 0, 240, h);
+    if (theme !== 'shrine') { ctx.globalAlpha = 0.35; ctx.strokeStyle = F[2]; ctx.lineWidth = 2; for (let i = 0; i < 10; i++) { const y = (i * 41) % h, x = w - ((t * 700 + i * 157) % (w * 1.5)); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 60, y); ctx.stroke(); } }
+    ctx.restore();
+    return true;
+  }
   function bgImg(ctx, w, h, theme, t) {
+    if (flatBg(ctx, w, h, theme, t)) return true;
     const I = window.PC_IMG; if (!I || !BG_IMG[theme] || !I.cover(ctx, 'backgrounds/' + BG_IMG[theme], w, h, t, theme === 'rush' || theme === 'upper' ? 1.15 + 0.03 * Math.sin(t * 2) : 1.1)) return false;
     const T = THEMES[theme] || THEMES.shrine;
     // 図柄が見やすいように、まん中と下を少し暗く
@@ -385,5 +403,32 @@
     ctx.restore();
   }
 
-  window.PC_ART = { CHARS, char, enemy, bg, digit, DIGIT_CHAR, THEMES, TIER, lg, rg, shade };
+  // 図柄のカード: 濃い紺のパネル + 細い光る枠 + 太い数字 (色は熱さ: 青・緑・オレンジ・金・虹)
+  const CARD_COL = { blue: '#3b9cff', green: '#2fd27a', red: '#ff8a2b', gold: '#ffc23c', rainbow: '#ffffff' };
+  function cardPanel(ctx, x, y, w, h, tier, glow, t) {
+    const col = CARD_COL[tier] || CARD_COL.blue;
+    ctx.save();
+    ctx.shadowColor = col; ctx.shadowBlur = glow ? 26 : 10;
+    const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2); g.addColorStop(0, '#1b2844'); g.addColorStop(0.5, '#111a30'); g.addColorStop(1, '#0a1122');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 16); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (tier === 'rainbow') { const rg2 = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0); ['#ff5a3c', '#ff8a2b', '#2fd27a', '#3b9cff', '#a06bff'].forEach((c, i) => rg2.addColorStop(((i / 4) + (t || 0) * 0.3) % 1, c)); ctx.strokeStyle = rg2; }
+    else ctx.strokeStyle = col;
+    ctx.lineWidth = glow ? 2.5 : 1.5; ctx.globalAlpha = glow ? 1 : 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+    // 上の光 (立体感)
+    ctx.beginPath(); ctx.roundRect(x - w / 2 + 3, y - h / 2 + 3, w - 6, h * 0.42, 13); ctx.fillStyle = 'rgba(255,255,255,.045)'; ctx.fill();
+    ctx.restore();
+  }
+  function cardDigit(ctx, d, x, y, h, tier, o) {
+    o = o || {}; const col = CARD_COL[tier] || CARD_COL.blue;
+    ctx.save(); if (o.alpha != null) ctx.globalAlpha *= o.alpha;
+    ctx.font = `900 ${h * 0.74}px "SF Pro Display","Arial Black","Helvetica Neue",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = col; ctx.shadowBlur = o.glow ? 28 : 12;
+    let fill = '#ffffff';
+    if (tier === 'rainbow') { fill = ctx.createLinearGradient(x, y - h * 0.4, x, y + h * 0.4); ['#ff5a3c', '#ffc23c', '#2fd27a', '#3b9cff', '#a06bff'].forEach((c, i) => fill.addColorStop(i / 4, c)); }
+    else if (tier !== 'blue') { fill = ctx.createLinearGradient(x, y - h * 0.4, x, y + h * 0.4); fill.addColorStop(0, '#ffffff'); fill.addColorStop(1, col); }
+    ctx.fillStyle = fill; ctx.fillText(String(d), x, y + h * 0.03);
+    ctx.restore();
+  }
+  window.PC_ART = { CHARS, char, enemy, bg, digit, cardPanel, cardDigit, CARD_COL, DIGIT_CHAR, THEMES, TIER, lg, rg, shade };
 })();
