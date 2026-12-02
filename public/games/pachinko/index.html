@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>神域ノ刻</title>
+<link rel="stylesheet" href="pc.css?v=1">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="pts"><small>持ち点</small><b id="pts">0</b></div>
+    <div class="spins"><small>回転数</small><b id="spins">0</b></div>
+    <div class="mode" id="mode">通常</div>
+    <button id="menu-btn" type="button" aria-label="メニュー">☰</button>
+    <button id="exit" type="button" aria-label="IppO にもどる" hidden>✕</button>
+  </header>
+  <section class="machine" id="machine">
+    <canvas id="board" aria-hidden="true"></canvas>
+    <div class="lcd-wrap" id="lcd-wrap"><canvas id="lcd" aria-label="液晶"></canvas></div>
+    <div class="yaku" id="yaku" aria-hidden="true"><i></i></div>
+    <div class="aim-hint" id="aim-hint" hidden>右打ち ▶▶</div>
+    <div class="practice" id="practice" hidden>体験モード</div>
+  </section>
+  <section class="holds">
+    <div class="hold-row"><span class="lbl">保留</span><div id="holds-heso" class="hold-list"></div></div>
+    <div class="hold-row den"><span class="lbl">電チュー</span><div id="holds-den" class="hold-list"></div></div>
+  </section>
+  <section class="controls">
+    <button id="aim" type="button" class="aim">左打ち</button>
+    <button id="fire" type="button" class="fire"><span>発射</span><small>押しているあいだ打つ</small></button>
+    <div class="side">
+      <button id="auto" type="button" class="tog">AUTO</button>
+      <button id="skip" type="button">SKIP</button>
+    </div>
+  </section>
+  <div class="overlay" id="overlay" hidden><div class="panel" id="panel"></div></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="pc-config.js?v=1"></script>
+<script src="pc-engine.js?v=1"></script>
+<script src="pc-director.js?v=1"></script>
+<script src="pc-verify.js?v=1"></script>
+<script src="pc-audio.js?v=1"></script>
+<script src="pc-art.js?v=1"></script>
+<script src="pc-fx.js?v=1"></script>
+<script src="pc-stage.js?v=1"></script>
+<script src="pc.js?v=1"></script>
+</body>
+</html>
