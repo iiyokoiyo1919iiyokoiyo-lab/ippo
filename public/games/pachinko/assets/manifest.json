@@ -1,0 +1,450 @@
+{
+"backgrounds/forest": [
+900,
+664
+],
+"backgrounds/heaven": [
+900,
+790
+],
+"backgrounds/hell": [
+900,
+746
+],
+"backgrounds/inferno": [
+900,
+810
+],
+"backgrounds/night": [
+900,
+807
+],
+"backgrounds/palace": [
+900,
+593
+],
+"backgrounds/sakura-night": [
+900,
+571
+],
+"backgrounds/shrine": [
+900,
+689
+],
+"backgrounds/sky-castle": [
+900,
+783
+],
+"backgrounds/temple": [
+900,
+852
+],
+"backgrounds/title": [
+1200,
+479
+],
+"backgrounds/vortex": [
+900,
+765
+],
+"bonus/bonus-plate": [
+520,
+464
+],
+"bonus/kiwami-plate": [
+520,
+446
+],
+"bonus/ooatari-plate": [
+520,
+402
+],
+"bonus/rush-plate": [
+520,
+473
+],
+"characters/amatsu": [
+379,
+520
+],
+"characters/amatsu-full": [
+372,
+560
+],
+"characters/face-amatsu-1": [
+100,
+99
+],
+"characters/face-amatsu-2": [
+100,
+99
+],
+"characters/face-amatsu-3": [
+99,
+99
+],
+"characters/face-kohaku-1": [
+99,
+91
+],
+"characters/face-kohaku-2": [
+108,
+91
+],
+"characters/face-kohaku-3": [
+99,
+107
+],
+"characters/face-mikoto-1": [
+100,
+91
+],
+"characters/face-mikoto-2": [
+100,
+107
+],
+"characters/face-mikoto-3": [
+100,
+91
+],
+"characters/face-yamigami-1": [
+100,
+107
+],
+"characters/face-yamigami-2": [
+108,
+107
+],
+"characters/kohaku": [
+343,
+520
+],
+"characters/kohaku-full": [
+343,
+560
+],
+"characters/mikoto": [
+346,
+520
+],
+"characters/mikoto-full": [
+362,
+560
+],
+"characters/yamigami": [
+343,
+520
+],
+"characters/yamigami-full": [
+358,
+560
+],
+"effects/burst-gold": [
+173,
+166
+],
+"effects/burst-rainbow": [
+171,
+173
+],
+"effects/circle-gold": [
+141,
+169
+],
+"effects/circle-gold2": [
+147,
+173
+],
+"effects/circle-purple": [
+117,
+110
+],
+"effects/circle-star": [
+93,
+110
+],
+"effects/flare-orange": [
+140,
+66
+],
+"effects/flare-red": [
+125,
+72
+],
+"effects/lightning": [
+132,
+93
+],
+"effects/petals": [
+85,
+75
+],
+"effects/ring-blue": [
+146,
+105
+],
+"effects/ring-blue2": [
+180,
+107
+],
+"effects/ring-gold": [
+200,
+109
+],
+"effects/slash-blue": [
+292,
+165
+],
+"effects/slash-purple": [
+210,
+161
+],
+"effects/slash-red": [
+189,
+149
+],
+"effects/star-blue": [
+95,
+65
+],
+"effects/star-gold": [
+90,
+60
+],
+"effects/star-purple": [
+110,
+65
+],
+"gimmicks/bell": [
+78,
+68
+],
+"gimmicks/daruma": [
+61,
+50
+],
+"gimmicks/fox-mask": [
+60,
+77
+],
+"gimmicks/omamori": [
+66,
+113
+],
+"gimmicks/rune-circle": [
+115,
+114
+],
+"gimmicks/sword": [
+50,
+207
+],
+"gimmicks/torii": [
+158,
+136
+],
+"gimmicks/wing-orb": [
+157,
+133
+],
+"holds/blue": [
+76,
+94
+],
+"holds/gold": [
+77,
+95
+],
+"holds/green": [
+76,
+94
+],
+"holds/rainbow": [
+84,
+94
+],
+"holds/red": [
+77,
+95
+],
+"holds/white": [
+72,
+92
+],
+"rush/cut-amatsu": [
+420,
+352
+],
+"rush/cut-kohaku": [
+420,
+389
+],
+"rush/cut-mikoto": [
+389,
+420
+],
+"rush/cut-silhouette": [
+386,
+420
+],
+"rush/cut-yamigami": [
+420,
+417
+],
+"text/bonus": [
+520,
+341
+],
+"text/chou-gekiatsu": [
+420,
+221
+],
+"text/gekiatsu": [
+420,
+270
+],
+"text/kami": [
+360,
+268
+],
+"text/kanzen-keizoku": [
+360,
+113
+],
+"text/ooatari": [
+520,
+311
+],
+"text/rush-totsunyu": [
+520,
+337
+],
+"text/shiniki-kakusei": [
+360,
+357
+],
+"text/shiniki-kiwami": [
+700,
+336
+],
+"text/shiniki-rush": [
+600,
+360
+],
+"text/shinken": [
+176,
+300
+],
+"text/x2": [
+120,
+79
+],
+"text/x3": [
+120,
+77
+],
+"text/x4": [
+120,
+81
+],
+"ui/arrows": [
+120,
+121
+],
+"ui/banner": [
+321,
+82
+],
+"ui/bars": [
+221,
+92
+],
+"ui/cloud-gold": [
+170,
+65
+],
+"ui/counter-chain": [
+103,
+82
+],
+"ui/counter-pt": [
+144,
+82
+],
+"ui/counter-rate": [
+130,
+82
+],
+"ui/counter-spins": [
+138,
+82
+],
+"ui/digits-777": [
+168,
+78
+],
+"ui/frame-small": [
+109,
+79
+],
+"ui/frames": [
+243,
+183
+],
+"ui/icon-auto": [
+91,
+61
+],
+"ui/icon-gear": [
+64,
+63
+],
+"ui/icon-music": [
+64,
+63
+],
+"ui/icon-play": [
+64,
+63
+],
+"ui/icon-skip": [
+92,
+61
+],
+"ui/icon-sound": [
+64,
+63
+],
+"ui/lever": [
+61,
+126
+],
+"ui/moon": [
+87,
+89
+],
+"ui/ornament-bottom": [
+269,
+73
+],
+"ui/ornament-top": [
+281,
+46
+],
+"ui/petals": [
+222,
+142
+],
+"ui/push": [
+150,
+142
+],
+"ui/sakura": [
+470,
+70
+],
+"ui/sword-bar": [
+522,
+37
+]
+}

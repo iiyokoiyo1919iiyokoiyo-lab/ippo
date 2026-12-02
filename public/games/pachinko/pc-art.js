@@ -180,7 +180,35 @@
   }
 
   // キャラを (x, y = 足もと) に高さ h で描く。キャッシュして速くする
+  // 切り出したキャラの画像 (assets/characters)。立ち・勝ち = 全身に近い絵、攻撃・必殺 = 上半身の絵。表情は画像の色と動きで出す
+  function charImg(ctx, id, x, y, h, pose, expr, flip) {
+    const I = window.PC_IMG; if (!I) return false;
+    const full = pose === 'stand' || pose === 'victory' || pose === 'entrance';
+    const name = 'characters/' + id + (full ? '-full' : '');
+    const im = I.get(name) || I.get('characters/' + id); if (!im) return false;
+    const c = CHARS[id] || {};
+    const w = h * im.naturalWidth / im.naturalHeight;
+    ctx.save();
+    if (pose === 'special' || pose === 'victory' || c.boss) { // うしろの光
+      const t = performance.now() / 1000;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rg(ctx, x, y - h * 0.55, 4, h * 0.7, [[0, (c.aura || '#ffffff') + '99'], [0.6, (c.aura || '#ffffff') + '22'], [1, (c.aura || '#ffffff') + '00']]);
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6); ctx.fillRect(x - h * 0.8, y - h * 1.3, h * 1.6, h * 1.4);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.translate(x, y);
+    if (pose === 'attack') { ctx.rotate(-0.05); ctx.scale(1.06, 1.06); }
+    if (pose === 'victory') ctx.translate(0, -Math.abs(Math.sin(performance.now() / 260)) * h * 0.02);
+    if (flip) ctx.scale(-1, 1);
+    if (expr === 'hurt') ctx.filter = 'grayscale(0.6) brightness(0.65)';
+    else if (expr === 'shout' || expr === 'angry') ctx.filter = 'saturate(1.25) contrast(1.08)';
+    ctx.drawImage(im, -w / 2, -h, w, h);
+    ctx.restore();
+    return true;
+  }
+
   function char(ctx, id, x, y, h, pose, expr, flip) {
+    if (charImg(ctx, id, x, y, h, pose, expr, flip)) return;
     if (imgs[id] && imgs[id].complete && imgs[id].naturalWidth) { const w = h * imgs[id].naturalWidth / imgs[id].naturalHeight; ctx.drawImage(imgs[id], x - w / 2, y - h, w, h); return; }
     const key = id + '|' + pose + '|' + expr;
     let cv = cache.get(key);
@@ -237,7 +265,30 @@
     rush: { sky: ['#001028', '#003a7a', '#00a0ff'], mount: '#001530', far: '#002a5a', acc: '#4fd8ff' },
     upper: { sky: ['#140020', '#4a1080', '#ffc040'], mount: '#1a0a2a', far: '#3a1a5a', acc: '#ffd23c' },
   };
+  // 背景の画像 (assets/backgrounds)。テーマごとに 1 枚
+  const BG_IMG = { shrine: 'shrine', dusk: 'sakura-night', zone: 'inferno', storm: 'forest', void: 'hell', rush: 'vortex', upper: 'heaven', night: 'night', castle: 'sky-castle', temple: 'temple', palace: 'palace' };
+  function bgImg(ctx, w, h, theme, t) {
+    const I = window.PC_IMG; if (!I || !BG_IMG[theme] || !I.cover(ctx, 'backgrounds/' + BG_IMG[theme], w, h, t, theme === 'rush' || theme === 'upper' ? 1.15 + 0.03 * Math.sin(t * 2) : 1.1)) return false;
+    const T = THEMES[theme] || THEMES.shrine;
+    // 図柄が見やすいように、まん中と下を少し暗く
+    ctx.fillStyle = lg(ctx, 0, 0, 0, h, [[0, 'rgba(0,0,0,0.05)'], [0.5, 'rgba(0,0,10,0.28)'], [1, 'rgba(0,0,10,0.55)']]); ctx.fillRect(0, 0, w, h);
+    // 舞う花びら (神社の背景)
+    if (theme === 'shrine' || theme === 'dusk' || theme === 'night') {
+      for (let i = 0; i < 18; i++) { const x = (i * 131 + t * 30 * (1 + (i % 3) * 0.4)) % (w + 40) - 20, y = (i * 71 + t * 40 * (1 + (i % 4) * 0.3)) % (h + 40) - 20; ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + i); ctx.fillStyle = 'rgba(255,190,215,.85)'; ctx.beginPath(); ctx.ellipse(0, 0, 4, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    }
+    if (theme === 'zone') { ctx.fillStyle = `rgba(255,40,40,${0.12 + 0.08 * Math.sin(t * 5)})`; ctx.fillRect(0, 0, w, h); }
+    if (theme === 'storm' && Math.sin(t * 3.1) > 0.96) { ctx.fillStyle = 'rgba(180,220,255,.35)'; ctx.fillRect(0, 0, w, h); I.draw(ctx, 'effects/lightning', w * (0.2 + 0.6 * ((Math.floor(t * 3.1 / 6.283)) * 0.37 % 1)), h * 0.35, w * 0.35, { add: true }); }
+    if (theme === 'void') { ctx.fillStyle = 'rgba(40,0,60,.25)'; ctx.fillRect(0, 0, w, h); }
+    if (theme === 'rush' || theme === 'upper') {
+      ctx.strokeStyle = theme === 'upper' ? 'rgba(255,215,80,.45)' : 'rgba(120,220,255,.45)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 16; i++) { const y = (i * 37) % h, x = w - ((t * 900 + i * 173) % (w * 1.6)); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 80, y); ctx.stroke(); }
+      if (theme === 'upper') { ctx.save(); ctx.translate(w / 2, h * 0.45); ctx.rotate(t * 0.3); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.fillStyle = 'rgba(255,200,90,.06)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, -40); ctx.lineTo(w, 40); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+    }
+    void T;
+    return true;
+  }
   function bg(ctx, w, h, theme, t, opts) {
+    if (bgImg(ctx, w, h, theme, t)) return;
     const T = THEMES[theme] || THEMES.shrine; opts = opts || {};
     ctx.fillStyle = lg(ctx, 0, 0, 0, h, [[0, T.sky[0]], [0.6, T.sky[1]], [1, T.sky[2]]]); ctx.fillRect(0, 0, w, h);
     // 星
@@ -282,6 +333,7 @@
 
   // ── 図柄 ────────────────────────────────────────────
   const DIGIT_COL = ['', '#ff3b4a', '#3fa2ff', '#ffd23c', '#38d97a', '#c060ff', '#ff8a2a', '#ff3b4a', '#3fd8ff', '#ffd23c'];
+  const DIGIT_FACE = ['', 'amatsu-1', 'mikoto-1', 'kohaku-1', 'amatsu-2', 'mikoto-2', 'kohaku-2', 'amatsu-3', 'mikoto-3', 'kohaku-3'];
   const DIGIT_CHAR = ['', 'amatsu', 'mikoto', 'kohaku', 'amatsu', 'mikoto', 'kohaku', 'amatsu', 'mikoto', 'kohaku'];
   function digit(ctx, d, x, y, size, style) {
     style = style || {};
@@ -290,12 +342,22 @@
     // 小さなキャラの顔の札
     ctx.globalAlpha = style.alpha == null ? 1 : style.alpha;
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.roundRect(-size * 0.42, -size * 0.55, size * 0.84, size * 1.1, size * 0.12); ctx.fill();
-    ctx.strokeStyle = col; ctx.lineWidth = size * 0.04; ctx.stroke();
-    ctx.font = `900 ${size * 0.86}px "Hiragino Mincho ProN","Yu Mincho",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = size * 0.12; ctx.strokeStyle = '#08061a'; ctx.strokeText(String(d), 0, size * 0.04);
+    const face = window.PC_IMG && window.PC_IMG.get('characters/face-' + DIGIT_FACE[d]);
+    if (face && size > 40) { // 図柄の札にキャラの顔
+      ctx.save(); ctx.clip();
+      const fw = size * 0.84, fh = fw * face.naturalHeight / face.naturalWidth;
+      ctx.globalAlpha *= 0.9; ctx.drawImage(face, -fw / 2, -size * 0.55, fw, Math.max(fh, size * 1.1));
+      ctx.fillStyle = lg(ctx, 0, -size * 0.1, 0, size * 0.55, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.7)']]); ctx.fillRect(-size, -size * 0.1, size * 2, size);
+      ctx.restore();
+    }
+    ctx.strokeStyle = col; ctx.lineWidth = size * 0.04; ctx.beginPath(); ctx.roundRect(-size * 0.42, -size * 0.55, size * 0.84, size * 1.1, size * 0.12); ctx.stroke();
+    const big = size > 40 && window.PC_IMG && window.PC_IMG.get('characters/face-' + DIGIT_FACE[d]);
+    const ny = big ? size * 0.2 : size * 0.04, fs = big ? size * 0.7 : size * 0.86;
+    ctx.font = `900 ${fs}px "Hiragino Mincho ProN","Yu Mincho",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * 0.12; ctx.strokeStyle = '#08061a'; ctx.strokeText(String(d), 0, ny);
     const g = lg(ctx, 0, -size * 0.4, 0, size * 0.4, [[0, '#ffffff'], [0.45, col], [1, shade(col.length === 7 ? col : '#ffffff', -0.4)]]);
     ctx.fillStyle = g; if (style.glow) { ctx.shadowColor = col; ctx.shadowBlur = size * 0.4; }
-    ctx.fillText(String(d), 0, size * 0.04);
+    ctx.fillText(String(d), 0, ny);
     ctx.restore();
   }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>神域ノ刻</title>
-<link rel="stylesheet" href="pc.css?v=1">
+<link rel="stylesheet" href="pc.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -12,14 +12,17 @@
     <div class="pts"><small>持ち点</small><b id="pts">0</b></div>
     <div class="spins"><small>回転数</small><b id="spins">0</b></div>
     <div class="mode" id="mode">通常</div>
-    <button id="menu-btn" type="button" aria-label="メニュー">☰</button>
+    <button id="menu-btn" type="button" aria-label="メニュー"><img src="assets/ui/icon-gear.webp?v=1" alt=""></button>
     <button id="exit" type="button" aria-label="IppO にもどる" hidden>✕</button>
   </header>
   <section class="machine" id="machine">
     <canvas id="board" aria-hidden="true"></canvas>
     <div class="lcd-wrap" id="lcd-wrap"><canvas id="lcd" aria-label="液晶"></canvas></div>
-    <div class="yaku" id="yaku" aria-hidden="true"><i></i></div>
-    <div class="aim-hint" id="aim-hint" hidden>右打ち ▶▶</div>
+    <img class="orn-top" src="assets/gimmicks/wing-orb.webp?v=1" alt="" aria-hidden="true">
+    <img class="orn-bottom" src="assets/ui/ornament-bottom.webp?v=1" alt="" aria-hidden="true">
+    <img class="heso-torii" src="assets/gimmicks/torii.webp?v=1" alt="" aria-hidden="true">
+    <div class="yaku" id="yaku" aria-hidden="true"><img src="assets/gimmicks/sword.webp?v=1" alt=""></div>
+    <div class="aim-hint" id="aim-hint" hidden><img src="assets/ui/arrows.webp?v=1" alt="">右打ち</div>
     <div class="practice" id="practice" hidden>体験モード</div>
   </section>
   <section class="holds">
@@ -28,12 +31,21 @@
   </section>
   <section class="controls">
     <button id="aim" type="button" class="aim">左打ち</button>
-    <button id="fire" type="button" class="fire"><span>発射</span><small>押しているあいだ打つ</small></button>
+    <button id="fire" type="button" class="fire"><img src="assets/ui/lever.webp?v=1" alt=""><span>発射</span><small>長押し</small></button>
     <div class="side">
-      <button id="auto" type="button" class="tog">AUTO</button>
-      <button id="skip" type="button">SKIP</button>
+      <button id="auto" type="button" class="tog img-btn" aria-label="AUTO"><img src="assets/ui/icon-auto.webp?v=1" alt="AUTO"></button>
+      <button id="skip" type="button" class="img-btn" aria-label="SKIP"><img src="assets/ui/icon-skip.webp?v=1" alt="SKIP"></button>
     </div>
   </section>
+  <div class="title" id="title">
+    <img class="title-bg" src="assets/backgrounds/title.webp?v=1" alt="">
+    <img class="title-art" src="assets/backgrounds/title.webp?v=1" alt="アマツ・ミコト・コハク・ヤミガミ">
+    <div class="title-logo"><img src="assets/gimmicks/wing-orb.webp?v=1" alt=""><b>神域ノ刻</b><small>ULTIMATE FANTASY PACHINKO</small></div>
+    <img class="title-777" src="assets/ui/digits-777.webp?v=1" alt="">
+    <div class="title-bar"><i id="title-prog"></i></div>
+    <button id="title-start" type="button"><img src="assets/ui/icon-play.webp?v=1" alt="">タップでスタート</button>
+    <p class="title-note">ゲームの中だけのポイントで遊びます (お金・コインは使いません)</p>
+  </div>
   <div class="overlay" id="overlay" hidden><div class="panel" id="panel"></div></div>
   <div class="toast" id="toast" hidden></div>
 </div>
@@ -41,10 +53,11 @@
 <script src="pc-engine.js?v=1"></script>
 <script src="pc-director.js?v=1"></script>
 <script src="pc-verify.js?v=1"></script>
+<script src="pc-assets.js?v=1"></script>
 <script src="pc-audio.js?v=1"></script>
-<script src="pc-art.js?v=1"></script>
+<script src="pc-art.js?v=2"></script>
 <script src="pc-fx.js?v=1"></script>
-<script src="pc-stage.js?v=1"></script>
-<script src="pc.js?v=1"></script>
+<script src="pc-stage.js?v=3"></script>
+<script src="pc.js?v=2"></script>
 </body>
 </html>

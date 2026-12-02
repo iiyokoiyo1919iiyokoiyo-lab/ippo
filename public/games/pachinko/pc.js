@@ -66,6 +66,9 @@
     const lcdBottom = BH * 0.07 + (BW * 0.88) * 10 / 16;
     for (let y = lcdBottom + 14; y < BH * 0.96; y += 16) for (let x = 14 + ((y / 16) % 2) * 8; x < BW - 10; x += 18) { if (Math.abs(x - BW / 2) < 22 && y > BH * 0.86) continue; pins.push([x, y]); }
     for (let y = BH * 0.08; y < lcdBottom; y += 16) { pins.push([BW * 0.03, y]); pins.push([BW * 0.97, y]); }
+    // 盤面の飾りの位置 (液晶の下・ヘソの鳥居)
+    const ob = document.querySelector('.orn-bottom'); if (ob) ob.style.top = (lcdBottom + 4) + 'px';
+    const tr = document.querySelector('.heso-torii'); if (tr) tr.style.top = (BH * 0.9 + 8) + 'px';
   }
   const balls = []; // { pts: [[x,y]...], t, dur, onEnd }
   function launchBall(side, entered, onEnd) {
@@ -90,6 +93,9 @@
     g.save(); g.globalAlpha = 0.12; F.magicCircle(g, BW / 2, BH * 0.5, BW * 0.46, performance.now() / 4000, '#c9a24a', 1); g.restore();
     // レール
     g.strokeStyle = '#c9a24a'; g.lineWidth = 3; g.beginPath(); g.moveTo(BW * 0.015, BH); g.lineTo(BW * 0.015, BH * 0.08); g.quadraticCurveTo(BW * 0.02, BH * 0.0, BW * 0.5, BH * 0.0); g.stroke();
+    // 飾り (金の雲・月)
+    const I = window.PC_IMG;
+    if (I) { const lb = BH * 0.07 + (BW * 0.88) * 10 / 16; I.draw(g, 'ui/cloud-gold', BW * 0.16, lb + 40, BW * 0.26, { alpha: 0.8 }); I.draw(g, 'ui/cloud-gold', BW * 0.84, lb + 70, BW * 0.24, { alpha: 0.8, flip: true }); I.draw(g, 'ui/moon', BW * 0.86, BH * 0.035, BW * 0.07, { alpha: 0.9 }); }
     g.fillStyle = '#c9c9d9'; for (const [x, y] of pins) { g.beginPath(); g.arc(x, y, 1.7, 0, Math.PI * 2); g.fill(); }
     // ヘソ (始動口)
     const hx = BW / 2, hy = BH * 0.9, pf = (pocketFlash.heso = Math.max(0, pocketFlash.heso - dt * 3));
@@ -121,7 +127,8 @@
     const showH = st.heso.filter((h) => !inflight.has(h.id)), showD = st.den.filter((h) => !inflight.has(h.id));
     const ids = showH.map((h) => h.id + (h.fx && h.fx.shown)).join() + '|' + showD.map((h) => h.id).join();
     if (ids === lastHoldIds) return; const prev = lastHoldIds; lastHoldIds = ids;
-    const mk = (list, cls) => { let h = ''; for (let i = 0; i < C.SPEC.holdMax; i++) { const x = list[i]; if (!x) { h += `<i class="hold ${cls}"></i>`; continue; } const c = x.fx ? x.fx.shown : 'white'; const isNew = !prev.includes(String(x.id)); h += `<i class="hold ${cls} on ${c === 'rainbow' ? 'rainbow' : c === 'gold' ? 'gold' : ''} ${isNew ? 'new' : ''}" style="--c:${colorOf(c) === 'rainbow' ? '#fff' : colorOf(c)}"></i>`; } return h; };
+    const useImg = !!(window.PC_IMG && window.PC_IMG.get('holds/white'));
+    const mk = (list, cls) => { let h = ''; for (let i = 0; i < C.SPEC.holdMax; i++) { const x = list[i]; if (!x) { h += `<i class="hold ${cls}"></i>`; continue; } const c = x.fx ? x.fx.shown : 'white'; const isNew = !prev.includes(String(x.id)); const im = useImg ? ` img" data-c="${c}` : ''; h += `<i class="hold ${cls} on ${c === 'rainbow' ? 'rainbow' : c === 'gold' ? 'gold' : ''} ${isNew ? 'new' : ''}${im}" style="--c:${colorOf(c) === 'rainbow' ? '#fff' : colorOf(c)}${useImg ? `;--img:url(${window.PC_IMG.url('holds/' + c)})` : ''}"></i>`; } return h; };
     $('#holds-heso').innerHTML = mk(showH, '');
     $('#holds-den').innerHTML = mk(showD, 'den');
   }
@@ -213,12 +220,13 @@
   let last = performance.now();
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (shooting || settings.auto) {
+    const titleOn = !!document.getElementById('title');
+    if (!titleOn && (shooting || settings.auto)) {
       if (settings.auto) { const want = st.mode !== 'normal' && !st.bonus ? 'right' : 'left'; if (aim !== want) setAim(want); }
       fireAcc += dt * FIRE_RATE;
       while (fireAcc >= 1) { fireAcc -= 1; if (!$('#overlay').hidden) break; fireOne(); }
     } else fireAcc = 0;
-    if (!busy && E.canSpin(st) && $('#overlay').hidden) {
+    if (!titleOn && !busy && E.canSpin(st) && $('#overlay').hidden) {
       const head = st.mode === 'normal' ? st.heso[0] : st.den[0];
       if (head && !inflight.has(head.id)) runSpin();
     }
@@ -263,7 +271,7 @@
 
   $('#menu-btn').onclick = () => { AU.se('tap'); showMenu(); };
   function showMenu() {
-    openPanel(head('メニュー') + `<div class="menu-list">
+    openPanel(head('メニュー') + `<img class="menu-hero" src="${window.PC_IMG ? window.PC_IMG.url('backgrounds/title') : ''}" alt=""><div class="menu-list">
       <button data-a="play">▶ ${slot === 'main' ? '遊ぶ (つづける)' : 'ふつうのモードにもどる'}<small>持ち点 ${Math.floor(st.points).toLocaleString()}・${esc(st.mode === 'normal' ? '通常' : st.mode === 'upper' ? C.SPEC.upper.name : C.SPEC.rush.name)}</small></button>
       <button data-a="rush">⚡ ${esc(C.SPEC.rush.name)} 体験<small>RUSH の状態から遊ぶ (体験用。ふつうの持ち点・記録とは別)</small></button>
       <button data-a="upper">👑 ${esc(C.SPEC.upper.name)} 体験<small>上位 RUSH の状態から遊ぶ (体験用)</small></button>
@@ -429,7 +437,15 @@
   loadState('main');
   sizeBoard(); window.addEventListener('resize', sizeBoard);
   resetView();
-  if (!LS.get('pc_seen')) { LS.set('pc_seen', 1); setTimeout(showData, 300); }
+  // タイトル画面 (素材を読みこむあいだ。タップで音が鳴るようになる)
+  const title = $('#title');
+  const prog = setInterval(() => { const pr = window.PC_IMG ? window.PC_IMG.progress : 1; $('#title-prog').style.width = Math.round(pr * 100) + '%'; }, 120);
+  if (window.PC_IMG) window.PC_IMG.ready.then(() => { $('#title-prog').style.width = '100%'; lastHoldIds = ''; });
+  $('#title-start').onclick = () => {
+    AU.init(); AU.se('kyuin'); AU.bgm(st.mode === 'normal' ? 'normal' : st.mode);
+    clearInterval(prog); title.classList.add('hide'); setTimeout(() => title.remove(), 600);
+    if (!LS.get('pc_seen')) { LS.set('pc_seen', 1); setTimeout(showData, 400); }
+  };
   window.__pc = { get st() { return st; }, stage, E, C, dir, settings, playGallery, get busy() { return busy; } };
   requestAnimationFrame((t) => { last = t; tick(t); });
 })();
