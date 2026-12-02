@@ -1,0 +1,218 @@
+{
+"buttons/auto": [
+160,
+96
+],
+"buttons/gear": [
+120,
+65
+],
+"buttons/horseshoe": [
+240,
+227
+],
+"buttons/skip": [
+160,
+92
+],
+"buttons/sound": [
+160,
+100
+],
+"characters/face-jockey-1": [
+198,
+200
+],
+"characters/face-jockey-2": [
+200,
+198
+],
+"characters/face-jockey-3": [
+200,
+200
+],
+"characters/face-jockey-4": [
+194,
+200
+],
+"characters/face-miko-1": [
+200,
+200
+],
+"characters/face-miko-2": [
+200,
+196
+],
+"characters/face-miko-3": [
+200,
+198
+],
+"characters/face-miko-4": [
+196,
+200
+],
+"characters/jockey": [
+450,
+560
+],
+"characters/miko": [
+419,
+560
+],
+"effects/burst-gold": [
+400,
+249
+],
+"effects/dust": [
+400,
+221
+],
+"effects/petals": [
+400,
+212
+],
+"effects/spark-blue": [
+400,
+221
+],
+"horses/face-1": [
+203,
+220
+],
+"horses/face-2": [
+207,
+220
+],
+"horses/face-3": [
+205,
+220
+],
+"horses/face-4": [
+199,
+220
+],
+"horses/hero": [
+487,
+600
+],
+"horses/run-1": [
+360,
+200
+],
+"horses/run-2": [
+360,
+218
+],
+"horses/run-3": [
+360,
+236
+],
+"horses/run-4": [
+360,
+196
+],
+"horses/winner": [
+420,
+394
+],
+"racecourses/dirt-bad": [
+420,
+134
+],
+"racecourses/dirt-good": [
+420,
+126
+],
+"racecourses/gate": [
+1000,
+516
+],
+"racecourses/night": [
+420,
+216
+],
+"racecourses/sakura": [
+900,
+140
+],
+"racecourses/stands": [
+900,
+703
+],
+"racecourses/turf-good": [
+420,
+126
+],
+"racecourses/turf-heavy": [
+420,
+129
+],
+"ranks/A": [
+150,
+160
+],
+"ranks/B": [
+152,
+160
+],
+"ranks/C": [
+150,
+160
+],
+"ranks/D": [
+152,
+160
+],
+"ranks/E": [
+148,
+160
+],
+"ranks/F": [
+146,
+160
+],
+"ranks/G": [
+144,
+160
+],
+"ranks/S": [
+150,
+160
+],
+"ranks/SS": [
+220,
+181
+],
+"ranks/SSS": [
+260,
+173
+],
+"ui/banner-gold": [
+760,
+111
+],
+"ui/crown": [
+120,
+118
+],
+"ui/horseshoe-gold": [
+110,
+120
+],
+"ui/horseshoe-silver": [
+120,
+120
+],
+"ui/strip-purple": [
+340,
+122
+],
+"ui/trophy": [
+140,
+123
+],
+"ui/up": [
+120,
+118
+]
+}
