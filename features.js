@@ -69,7 +69,7 @@ function todayJst(now = Date.now()) {
 }
 // 日にちを決めて質問を変えるとき (日本時間の YYYY-MM-DD: 質問)。ほかの日はいつもどおり QUESTIONS を順番に
 const QUESTION_OVERRIDES = {
-  '2026-12-03': '最近ハマってる曲は？',
+  '2026-12-04': '最近ハマってる曲は？',
 };
 function questionFor(day) {
   if (QUESTION_OVERRIDES[day]) return QUESTION_OVERRIDES[day];
