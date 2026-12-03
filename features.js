@@ -67,7 +67,12 @@ const QUESTIONS = [
 function todayJst(now = Date.now()) {
   return new Date(now + 9 * 3600_000).toISOString().slice(0, 10);
 }
+// 日にちを決めて質問を変えるとき (日本時間の YYYY-MM-DD: 質問)。ほかの日はいつもどおり QUESTIONS を順番に
+const QUESTION_OVERRIDES = {
+  '2026-12-03': '最近ハマってる曲は？',
+};
 function questionFor(day) {
+  if (QUESTION_OVERRIDES[day]) return QUESTION_OVERRIDES[day];
   const n = Math.floor(Date.parse(day + 'T00:00:00Z') / 86400_000);
   return QUESTIONS[((n % QUESTIONS.length) + QUESTIONS.length) % QUESTIONS.length];
 }
