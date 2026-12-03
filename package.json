@@ -1,7 +1,7 @@
 {
   "name": "ippo",
   "version": "1.0.0",
-  "description": "仮想ブラウザ搭載のX型SNS",
+  "description": "招待制のX型SNS",
   "main": "server.js",
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server.js"

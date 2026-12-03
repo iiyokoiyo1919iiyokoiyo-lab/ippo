@@ -14,7 +14,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=113">
+<link rel="stylesheet" href="/style.css?v=114">
 </head>
 <body>
 <!-- アイコン (SVG スプライト。線幅・角の丸みを統一) -->
@@ -124,10 +124,6 @@
       <div class="panel-head"><h3>おすすめのユーザー</h3></div>
       <div class="list"></div>
     </section>
-    <section class="panel panel-quiet">
-      <div class="panel-head"><h3><svg class="ic ic-sm"><use href="#i-shield"/></svg> 仮想ブラウザで保護</h3></div>
-      <p class="text-sm muted">投稿内のリンクはサーバー上の使い捨てブラウザで開かれます。スクリプトやCookieはあなたの端末に届かず、閉じると履歴もすべて破棄されます。</p>
-    </section>
     <p class="rail-foot">© IppO</p>
   </aside>
 
@@ -202,33 +198,7 @@
 <!-- 投稿の「その他」メニュー -->
 <div class="menu hidden" id="menu" role="menu"></div>
 
-<!-- 仮想ブラウザ -->
-<div id="vb" class="vb hidden" aria-hidden="true">
-  <div class="vb-window">
-    <div class="vb-bar">
-      <button class="icon-btn" data-vb="back" title="戻る" aria-label="戻る"><svg class="ic"><use href="#i-back"/></svg></button>
-      <button class="icon-btn" data-vb="forward" title="進む" aria-label="進む"><svg class="ic"><use href="#i-forward"/></svg></button>
-      <button class="icon-btn" data-vb="reload" title="再読み込み" aria-label="再読み込み"><svg class="ic"><use href="#i-refresh"/></svg></button>
-      <button class="icon-btn" data-vb="kbd" title="キーボードを開く" aria-label="キーボード"><svg class="ic"><use href="#i-keyboard"/></svg></button>
-      <button class="icon-btn vb-mode" data-vb="mode" id="vb-mode" title="スマホ版 / PC版を切り替え" aria-label="表示モード"><svg class="ic"><use href="#i-phone"/></svg></button>
-      <form id="vb-addr-form" class="vb-addr">
-        <span class="vb-shield" title="仮想環境で隔離中"><svg class="ic ic-sm"><use href="#i-shield"/></svg><span>隔離中</span></span>
-        <input id="vb-addr" spellcheck="false" autocomplete="off" aria-label="URL">
-      </form>
-      <span class="vb-timer" id="vb-timer"></span>
-      <button class="icon-btn" data-vb="close" title="閉じて破棄" aria-label="閉じる"><svg class="ic"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="vb-stage" id="vb-stage">
-      <canvas id="vb-canvas" width="1280" height="720" tabindex="0"></canvas>
-      <textarea id="vb-ime" aria-hidden="true"></textarea>
-      <div class="vb-overlay" id="vb-overlay">仮想環境を起動中…</div>
-      <div class="vb-toast" id="vb-toast"></div>
-      <button class="vb-kbd-float hidden" id="vb-kbd-float" type="button"><svg class="ic ic-sm"><use href="#i-keyboard"/></svg> 文字を入力</button>
-    </div>
-  </div>
-</div>
-
 <script src="/cards-art.js?v=29"></script>
-<script src="/app.js?v=146"></script>
+<script src="/app.js?v=147"></script>
 </body>
 </html>

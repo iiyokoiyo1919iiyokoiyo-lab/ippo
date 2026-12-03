@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const db = require('./db');
-const vb = require('./vbrowser');
+const vb = require('./netguard'); // 内部ネットワーク宛の遮断 (仮想ブラウザは削除済み)
 
 const PROD = process.env.NODE_ENV === 'production';
 const SESSION_DAYS = 30;
@@ -453,12 +453,11 @@ app.post('/api/dm/:username', requireAuth, dmLimit, (req, res) => {
 
 app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-// ---------- 仮想ブラウザ WebSocket ----------
+// ---------- WebSocket (ゲーム・DM など) ----------
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   const u = new URL(req.url, 'http://x');
-  if (u.pathname !== '/vb' && u.pathname !== '/bn' && u.pathname !== '/cv' && u.pathname !== '/qz' && u.pathname !== '/pw' && u.pathname !== '/rt' && u.pathname !== '/cb' && u.pathname !== '/pk' && u.pathname !== '/rc' && u.pathname !== '/mb' && u.pathname !== '/ab' && u.pathname !== '/tr' && u.pathname !== '/bb') return socket.destroy();
+  if (u.pathname !== '/bn' && u.pathname !== '/cv' && u.pathname !== '/qz' && u.pathname !== '/pw' && u.pathname !== '/rt' && u.pathname !== '/cb' && u.pathname !== '/pk' && u.pathname !== '/rc' && u.pathname !== '/mb' && u.pathname !== '/ab' && u.pathname !== '/tr' && u.pathname !== '/bb') return socket.destroy();
   // CSRF 的な他サイトからの接続を拒否
   const origin = req.headers.origin;
   if (origin && new URL(origin).host !== req.headers.host) return socket.destroy();
@@ -530,13 +529,9 @@ server.on('upgrade', (req, socket, head) => {
     if (!cbUser) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
     return ctx.cardsUpgrade(req, socket, head, cbUser);
   }
-  const user = userFromReq(req);
-  if (!user) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
-  wss.handleUpgrade(req, socket, head, (ws) => vb.handleConnection(ws, u.searchParams.get('url'), user.id, {
-    mobile: u.searchParams.get('m') === '1', width: u.searchParams.get('w'), height: u.searchParams.get('h'),
-  }));
+  socket.destroy();
 });
 
 const PORT = Number(process.env.PORT || 3000);
 server.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`IppO running on http://localhost:${PORT}`));
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await vb.shutdown(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));

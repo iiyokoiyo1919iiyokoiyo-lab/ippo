@@ -2,14 +2,12 @@ FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     PORT=3000 \
-    DB_PATH=/data/ippo.db \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    DB_PATH=/data/ippo.db
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
- && npx playwright install --with-deps --only-shell chromium \
- && rm -rf /var/lib/apt/lists/* /root/.npm
+ && rm -rf /root/.npm
 
 COPY *.js docker-entrypoint.sh ./
 COPY public ./public

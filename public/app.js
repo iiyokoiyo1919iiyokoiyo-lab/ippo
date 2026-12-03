@@ -395,7 +395,7 @@ function richText(text) {
     const url = m[0];
     let label = url.replace(/^https?:\/\//, '');
     if (label.length > 40) label = label.slice(0, 40) + '…';
-    out.push(`<span class="vlink" data-url="${esc(url)}" title="仮想環境で開く: ${esc(url)}">${icon('shield')}${esc(label)}</span>`);
+    out.push(`<span class="vlink" data-url="${esc(url)}" title="${esc(url)}">${icon('globe')}${esc(label)}</span>`);
     last = m.index + url.length;
   }
   out.push(inlineMarkup(text.slice(last)));
@@ -412,7 +412,7 @@ function isVideoUrl(url) {
 }
 function videoEmbed(url) {
   return `<div class="video-wrap"><video controls playsinline preload="metadata" src="/api/media?url=${encodeURIComponent(url)}"></video>
-    <span class="vlink video-src" data-url="${esc(url)}">${icon('shield')}元のページを仮想ブラウザで開く</span></div>`;
+    <span class="vlink video-src" data-url="${esc(url)}">${icon('globe')}元のページを開く</span></div>`;
 }
 function firstUrl(text) { const m = text.match(URL_RE); return m ? m[0] : null; }
 
@@ -444,7 +444,7 @@ function youtubeCard(yt, url) {
       <span class="yt-meta"><span class="yt-title">YouTube 動画</span><span class="yt-author"></span></span>
     </button>
     <div class="yt-note"><span class="yt-note-text">${icon('globe', 'ic-sm')}再生すると YouTube に接続（Cookie なし）</span>
-      <span class="vlink" data-url="${esc(url)}">${icon('shield')}仮想ブラウザで開く</span></div>
+      <span class="vlink" data-url="${esc(url)}">${icon('globe')}YouTube で開く</span></div>
   </div>`;
 }
 // タイトルを読み込む (表示された YouTube カードごとに1回)
@@ -571,9 +571,9 @@ function renderPost(item, { focus = false, fresh = false } = {}) {
     media = videoEmbed(url);
   } else if (url) {
     let host = url; try { host = new URL(url).hostname; } catch {}
-    const sub = isVideoUrl(url) ? '動画 · ログインすると再生できます' : '仮想ブラウザで安全に開く';
+    const sub = isVideoUrl(url) ? '動画 · ログインすると再生できます' : 'タップで開く (外部のサイト)';
     media = `<div class="link-card" data-url="${esc(url)}"><div class="link-card-icon">${icon(isVideoUrl(url) ? 'play' : 'globe')}</div>
-      <div><div class="link-card-host">${esc(host)}</div><div class="link-card-sub">${sub}</div></div>${icon('shield', 'ic-sm muted')}</div>`;
+      <div><div class="link-card-host">${esc(host)}</div><div class="link-card-sub">${sub}</div></div>${icon('chevron', 'ic-sm muted')}</div>`;
   }
   const chips = (p.community ? `<a class="chip chip-accent" href="#/c/${esc(p.community.slug)}">${icon('users')}${esc(p.community.name)}</a>` : '') +
     (p.question ? `<a class="chip" href="#/q">${icon('sparkle')}今日の質問</a>` : '');
@@ -713,7 +713,7 @@ function composeHtml({ placeholder = 'いまどうしてる？', context = '', s
       <div class="composer-foot">
         <label class="icon-btn composer-photo" title="写真を追加 (4枚まで)" aria-label="写真を追加">${icon('image')}<input type="file" accept="image/*" multiple hidden></label>
         <label class="icon-btn composer-video" title="動画を追加 (1本・3分・50MBまで)" aria-label="動画を追加">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm" hidden></label>
-        <span class="hint">${icon('shield', 'ic-sm')}リンクは仮想ブラウザで開かれます</span>
+        <span class="hint"></span>
         <span class="ring-wrap"><svg class="ring" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="10"/><circle class="bar" cx="13" cy="13" r="10" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg><span class="ring-num"></span></span>
         <button class="btn btn-primary" type="button" disabled>${esc(submit)}</button>
       </div>
@@ -1013,17 +1013,17 @@ async function viewHome() {
   if (me) bindCompose($('#home-compose'), { onDone: (p) => { $('#feed .empty')?.remove(); $('#feed').insertAdjacentHTML('afterbegin', renderPost(p, { fresh: true })); toast('投稿しました', 'success'); } });
   await loadFeed((before) => `/timeline?mode=${tlMode}${before ? '&before=' + before : ''}`,
     tlMode === 'following' ? { icon: 'users', title: 'まだ投稿がありません', text: 'フォローした人の投稿がここに表示されます。発見ページで気になる人を探してみましょう。' }
-      : { icon: 'sparkle', title: '最初の投稿をしてみましょう', text: 'リンクを貼ると、みんなが仮想ブラウザで安全に開けます。' });
+      : { icon: 'sparkle', title: '最初の投稿をしてみましょう', text: '今日のできごとや好きなことを書いてみましょう。' });
 }
 function welcomeCard() {
   return `<div class="card welcome">
     <span class="brand-mark lg"></span>
     <h2>学校のための、安心できるSNS</h2>
-    <p>IppO は招待制のソーシャルプラットフォームです。投稿のリンクはすべて仮想ブラウザで開かれ、あなたの端末を守ります。</p>
+    <p>IppO は招待制のソーシャルプラットフォームです。</p>
     <div class="feature-list">
       <div>${icon('users')}コミュニティで、好きなことを語り合う</div>
       <div>${icon('calendar')}学校の予定表をいつでも確認</div>
-      <div>${icon('shield')}リンクは仮想ブラウザで安全に</div>
+      <div>${icon('shield')}招待制で、知っている人どうし</div>
     </div>
     <div class="row"><button class="btn btn-primary btn-lg" id="start-btn" type="button">はじめる</button><button class="btn btn-ghost btn-lg" id="welcome-login" type="button">ログイン</button></div>
   </div>`;
@@ -1274,7 +1274,7 @@ async function viewSearch(q) {
     $('#discover-users').innerHTML = users.length ? users.map(userRow).join('') : '<p class="muted text-sm">まだいません</p>';
     return;
   }
-  if (/^https?:\/\//.test(q)) { res.innerHTML = emptyState({ icon: 'shield', title: '仮想ブラウザで開いています' }); return VB.open(q); }
+  if (/^https?:\/\//.test(q)) { res.innerHTML = emptyState({ icon: 'globe', title: '外部のサイトを開きます' }); return VB.open(q); }
   res.innerHTML = skeletonPosts(2);
   const { posts, users } = await api('/search?q=' + encodeURIComponent(q), { noAuthPrompt: true });
   res.innerHTML = (users.length ? `<section class="card card-pad"><div class="panel-head"><h3>ユーザー</h3></div>${users.map((u) => userRow({ ...u, followed: false })).join('')}</section>` : '') +
@@ -1681,7 +1681,7 @@ function viewSettings() {
           <li>投稿・コメント・リポスト・いいね・今日の質問への回答</li>
           <li>DM（<b>相手の画面からも消えます</b>）</li>
           <li>フォロー／フォロワー、参加中・作成したコミュニティ（中の投稿も含む）、作成した招待</li>
-          <li>開いている仮想ブラウザ（閲覧履歴・Cookie）と、この端末に保存された設定</li>
+          <li>この端末に保存された設定</li>
         </ul>
         <p class="text-sm muted">削除したデータは、サーバーのデータベースファイル上でも上書きされ、痕跡が残りません。</p>
         <form id="wipe-form" class="form-stack" style="margin-top:var(--s4)">
@@ -2954,181 +2954,20 @@ window.addEventListener('scroll', () => {
 
 // スマホ: キーボード表示中は下部ナビを隠して入力欄を広く使う
 const isTouchSmall = () => matchMedia('(max-width: 767px)').matches;
-document.addEventListener('focusin', (e) => { if (isTouchSmall() && e.target.matches('input:not([type=radio]):not([type=checkbox]), textarea') && !e.target.closest('#vb')) document.body.classList.add('kb-open'); });
+document.addEventListener('focusin', (e) => { if (isTouchSmall() && e.target.matches('input:not([type=radio]):not([type=checkbox]), textarea')) document.body.classList.add('kb-open'); });
 document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.('input, textarea')) document.body.classList.remove('kb-open'); }, 50));
 
 // =====================================================================
-// 仮想ブラウザ クライアント
-// サーバーから届く JPEG フレームを canvas に描画し、操作をサーバーへ送るだけ。
-// 外部サイトの HTML/JS はこの端末では一切実行されない。
+// 外部リンク (仮想ブラウザは 2026-12-04 に削除): 行き先を確かめてから新しいタブで開く
 // =====================================================================
 const VB = (() => {
-  const root = $('#vb'), canvas = $('#vb-canvas'), ctx = canvas.getContext('2d');
-  const ime = $('#vb-ime'), addr = $('#vb-addr'), overlay = $('#vb-overlay'), toastEl = $('#vb-toast'), timerEl = $('#vb-timer');
-  let ws = null, endAt = 0, timer = null, toastT = null, pendingMove = null, drawing = false;
-  let vp = { width: 1280, height: 720 }; // リモート側の表示サイズ (CSS ピクセル)
-  const isPhone = () => matchMedia('(max-width: 640px)').matches;
-  const modeBtn = $('#vb-mode');
-  // 表示モードは端末ごとに記憶する。未設定ならスマホはスマホ版、PC は PC 版
-  const loadMode = () => { try { const m = localStorage.getItem('ippo_vb_mode'); if (m === 'mobile' || m === 'desktop') return m; } catch {} return isPhone() ? 'mobile' : 'desktop'; };
-  let mode = loadMode();
-  const stage = $('#vb-stage');
-
-  const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-  const vbToast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 3500); };
-
-  function open(url) {
-    if (!me) { openAuth(); return; }
-    close();
-    root.classList.remove('hidden'); root.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-    overlay.textContent = '仮想環境を起動しています…'; overlay.classList.remove('hidden');
-    addr.value = url;
-    // 表示モード (スマホ版 / PC版) と、この端末の画面サイズから表示サイズを決める
-    const phone = isPhone();
-    const bar = $('.vb-bar').getBoundingClientRect().height || 48;
-    const safeTop = parseFloat(getComputedStyle($('.vb-window')).paddingTop) || 0;
-    const availW = Math.round(window.innerWidth), availH = Math.round(window.innerHeight - bar - safeTop);
-    if (mode === 'mobile') {
-      vp = phone ? { width: availW, height: availH } : { width: 390, height: Math.min(844, Math.round(window.innerHeight - 120)) };
-    } else {
-      // スマホで PC 版を見る時は、スマホの「PC版サイトを表示」と同じく幅 980px で縦長に表示する
-      vp = phone ? { width: 980, height: Math.min(2000, Math.round(980 * availH / availW)) } : { width: 1280, height: 720 };
-    }
-    root.classList.toggle('vb-narrow', mode === 'mobile' && !phone);
-    stage.style.width = mode === 'mobile' && !phone ? `${vp.width}px` : '';
-    stage.style.aspectRatio = `${vp.width} / ${vp.height}`;
-    modeBtn.innerHTML = icon(mode === 'mobile' ? 'phone' : 'monitor');
-    modeBtn.title = mode === 'mobile' ? 'スマホ版で表示中 (タップでPC版に切り替え)' : 'PC版で表示中 (タップでスマホ版に切り替え)';
-    const q = `&m=${mode === 'mobile' ? 1 : 0}&w=${vp.width}&h=${vp.height}`;
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/vb?url=${encodeURIComponent(url)}${q}`);
-    ws.binaryType = 'blob';
-    ws.onmessage = async (ev) => {
-      if (typeof ev.data !== 'string') {
-        if (drawing) return; // 描画が追いつかない時は捨てる
-        drawing = true;
-        try {
-          const bmp = await createImageBitmap(ev.data);
-          if (canvas.width !== bmp.width || canvas.height !== bmp.height) { canvas.width = bmp.width; canvas.height = bmp.height; }
-          ctx.drawImage(bmp, 0, 0); bmp.close();
-          overlay.classList.add('hidden');
-        } finally { drawing = false; }
-        return;
-      }
-      const m = JSON.parse(ev.data);
-      if (m.t === 'hello') { vp = m.viewport; stage.style.aspectRatio = `${vp.width} / ${vp.height}`; endAt = Date.now() + m.ttl; tick(); timer = setInterval(tick, 1000); }
-      else if (m.t === 'state') { if (document.activeElement !== addr) addr.value = m.url; }
-      else if (m.t === 'loading') { if (document.activeElement !== addr) addr.value = m.url; }
-      else if (m.t === 'notice') vbToast(m.msg);
-      else if (m.t === 'focus' && lastPointer === 'touch') {
-        if (m.editable) { if (document.activeElement !== ime) kbdFloat.classList.remove('hidden'); }
-        else { kbdFloat.classList.add('hidden'); if (document.activeElement === ime) ime.blur(); }
-      }
-      else if (m.t === 'ended') { overlay.textContent = m.msg; overlay.classList.remove('hidden'); }
-    };
-    ws.onclose = () => { if (!root.classList.contains('hidden') && overlay.classList.contains('hidden')) { overlay.textContent = 'セッションは終了し、データは破棄されました'; overlay.classList.remove('hidden'); } clearInterval(timer); };
-    setTimeout(() => canvas.focus(), 50);
+  async function open(url) {
+    let u; try { u = new URL(String(url).trim()); } catch { return toast('開けないリンクです', 'error'); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return toast('開けないリンクです', 'error');
+    if (!(await confirmDialog({ title: '外部のサイトを開きます', body: `IppO の外のページに移動します。\n${u.href}`, ok: '開く' }))) return;
+    window.open(u.href, '_blank', 'noopener,noreferrer');
   }
-
-  function close() {
-    if (ws) { ws.onclose = null; ws.close(); ws = null; }
-    clearInterval(timer);
-    root.classList.add('hidden'); root.setAttribute('aria-hidden', 'true');
-    $('#vb-kbd-float').classList.add('hidden'); $('#vb-ime').blur();
-    document.body.style.overflow = '';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-  }
-
-  function tick() {
-    const s = Math.max(0, Math.round((endAt - Date.now()) / 1000));
-    timerEl.textContent = `残り ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  }
-
-  // 画面上の座標 → リモートのビューポート座標
-  function pos(e) {
-    const r = canvas.getBoundingClientRect();
-    return { x: Math.round((e.clientX - r.left) * vp.width / r.width), y: Math.round((e.clientY - r.top) * vp.height / r.height) };
-  }
-  const BTN = ['left', 'middle', 'right'];
-
-  // マウス / タッチ
-  let touch = null, lastPointer = 'mouse';
-  const kbdFloat = $('#vb-kbd-float');
-  const openKeyboard = () => { kbdFloat.classList.add('hidden'); ime.value = ''; ime.focus({ preventScroll: true }); };
-  // ボタンのタップ (ユーザー操作) の中でフォーカスしないと iPhone ではキーボードが開かない
-  kbdFloat.addEventListener('pointerdown', (e) => { e.preventDefault(); openKeyboard(); });
-  canvas.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    lastPointer = e.pointerType;
-    // マウス操作ではすぐにキー入力を受け付ける。タッチではキーボードが開いてしまうのでフォーカスしない
-    if (e.pointerType !== 'touch') ime.focus({ preventScroll: true });
-    canvas.setPointerCapture(e.pointerId);
-    if (e.pointerType === 'touch') { touch = { ...pos(e), sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false }; return; }
-    send({ t: 'down', ...pos(e), button: BTN[e.button] || 'left' });
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') {
-      if (!touch) return;
-      const dx = touch.lx - e.clientX, dy = touch.ly - e.clientY;
-      if (Math.abs(e.clientX - touch.sx) + Math.abs(e.clientY - touch.sy) > 8) touch.moved = true;
-      if (touch.moved) { const r = vp.width / canvas.getBoundingClientRect().width; send({ t: 'wheel', x: touch.x, y: touch.y, dx: dx * r, dy: dy * r }); }
-      touch.lx = e.clientX; touch.ly = e.clientY;
-      return;
-    }
-    const first = !pendingMove;
-    pendingMove = pos(e);
-    if (first) requestAnimationFrame(() => { send({ t: 'move', ...pendingMove }); pendingMove = null; });
-  });
-  canvas.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'touch') {
-      if (touch && !touch.moved) { send({ t: 'down', x: touch.x, y: touch.y, button: 'left' }); send({ t: 'up', x: touch.x, y: touch.y, button: 'left' }); }
-      touch = null; return;
-    }
-    send({ t: 'up', ...pos(e), button: BTN[e.button] || 'left' });
-  });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
-    send({ t: 'wheel', ...pos(e), dx: e.deltaX * k, dy: e.deltaY * k });
-  }, { passive: false });
-  canvas.addEventListener('keydown', () => { ime.focus({ preventScroll: true }); });
-
-  // キーボード: 特殊キーは key、文字入力 (日本語 IME 含む) は text として送る
-  const MODS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Process', 'Unidentified', 'Dead']);
-  ime.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.keyCode === 229 || MODS.has(e.key)) return;
-    const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === 'v') return; // paste イベントで処理
-    if (e.key.length > 1 || ctrl || e.altKey) {
-      e.preventDefault();
-      const combo = [ctrl && 'Control', e.altKey && 'Alt', e.shiftKey && e.key.length > 1 && 'Shift'].filter(Boolean);
-      send({ t: 'key', key: [...combo, e.key.length === 1 ? e.key.toLowerCase() : e.key].join('+') });
-    }
-  });
-  ime.addEventListener('input', (e) => { if (!e.isComposing && ime.value) { send({ t: 'text', text: ime.value }); ime.value = ''; } });
-  ime.addEventListener('compositionend', (e) => { if (e.data) send({ t: 'text', text: e.data }); ime.value = ''; });
-  ime.addEventListener('paste', (e) => { e.preventDefault(); const t = e.clipboardData.getData('text'); if (t) send({ t: 'text', text: t }); });
-
-  // ツールバー
-  root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-vb]');
-    if (!b) { if (e.target === root) close(); return; }
-    if (b.dataset.vb === 'close') close();
-    else if (b.dataset.vb === 'kbd') { if (document.activeElement === ime) ime.blur(); else openKeyboard(); }
-    else if (b.dataset.vb === 'mode') {
-      mode = mode === 'mobile' ? 'desktop' : 'mobile';
-      try { localStorage.setItem('ippo_vb_mode', mode); } catch {}
-      const current = addr.value;
-      open(current); // 表示サイズが変わるので、今のページを新しいモードで開き直す
-      vbToast(mode === 'mobile' ? 'スマホ版で表示します' : 'PC版で表示します');
-    }
-    else send({ t: b.dataset.vb });
-  });
-  $('#vb-addr-form').addEventListener('submit', (e) => { e.preventDefault(); send({ t: 'goto', url: addr.value }); addr.blur(); canvas.focus(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !root.classList.contains('hidden') && document.activeElement !== ime) close(); });
-
-  return { open, close };
+  return { open, close() {} };
 })();
 
 // ---------- 起動 ----------

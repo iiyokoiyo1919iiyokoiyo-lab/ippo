@@ -407,7 +407,6 @@ module.exports = function install(app, ctx) {
   // ユーザーのデータを完全に消す。mode = 'content' は履歴のみ、'account' はアカウントごと
   function eraseUser(userId, mode, keepToken = '') {
     const u = { id: userId };
-    vb.closeUser(u.id); // 開いている仮想ブラウザも閉じて破棄
     ctx.invalidateTrends();
     db.exec('BEGIN');
     try {
@@ -508,7 +507,6 @@ module.exports = function install(app, ctx) {
   app.post('/api/admin/users/:username/logout', requireAuth, requireAdmin, adminLimit, (req, res) => {
     const t = targetUser(req, res); if (!t) return;
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(t.id);
-    vb.closeUser(t.id);
     console.log(`[admin] ${req.user.username} が @${t.username} を強制ログアウト`);
     res.json({ ok: true });
   });
@@ -631,7 +629,7 @@ CREATE TABLE banned_words (
 
   // ======================= 動画の読み込み (中継) =======================
   // 動画はサーバーが代わりに取得して流す。利用者の IP アドレスは動画の配信元に伝わらない。
-  // 内部ネットワーク宛は DNS 解決の段階で遮断する (仮想ブラウザと同じ方針)
+  // 内部ネットワーク宛は DNS 解決の段階で遮断する (netguard.js)
   function safeLookup(hostname, options, callback) {
     dns.lookup(hostname, { all: true }, (err, addrs) => {
       if (err) return callback(err);
