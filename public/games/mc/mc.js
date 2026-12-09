@@ -1,4 +1,4 @@
-// 数英チャレンジ — 画面 (今日の問題・過去の問題・順位)。採点はすべてサーバー。文字はエスケープして出す
+// 数理チャレンジ — 画面 (今日の問題・過去の問題・順位)。採点はすべてサーバー。文字はエスケープして出す
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -13,7 +13,7 @@
   }
   function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2400); }
   function pop(delta) { const el = document.createElement('div'); el.className = 'pop' + (delta < 0 ? ' dn' : ''); el.textContent = (delta > 0 ? '+' : '') + delta; document.body.append(el); setTimeout(() => el.remove(), 1400); }
-  const SUBJ = { math: '数学', english: '英語' };
+  const SUBJ = { math: '数学', english: '英語', phys: '物理基礎', chem: '化学基礎', bio: '生物基礎' };
   const fmtDay = (d) => { const [y, m, dd] = d.split('-'); return `${+m}月${+dd}日`; };
 
   let state = null, timer = null;
@@ -26,13 +26,13 @@
     const done = p.solved || p.failed, lives = Array.from({ length: p.maxWrong }, (_, k) => `<i class="${k < p.wrong ? 'x' : ''}"></i>`).join('');
     let body = '';
     if (!done) {
-      body = p.subj === 'math'
+      body = !p.choices
         ? `<form class="ans" data-pid="${esc(p.pid)}"><input inputmode="numeric" autocomplete="off" placeholder="答え (整数)" aria-label="答え"><button class="btn" type="submit">答える</button></form>`
         : `<div class="choices" data-pid="${esc(p.pid)}">${p.choices.map((c, k) => `<button type="button" data-k="${k}"><i>${'ABCD'[k]}</i><span>${esc(c)}</span></button>`).join('')}</div>`;
       body += `<div class="foot"><span>のこり</span><span class="lives">${lives}</span><button class="btn ghost" type="button" data-give="${esc(p.pid)}">あきらめて解説を見る</button></div>`;
     } else {
-      const ansText = p.subj === 'math' ? String(p.answer) : `${'ABCD'[p.answer]}. ${p.choices[p.answer]}`;
-      body = `${p.subj === 'english' ? `<div class="choices">${p.choices.map((c, k) => `<button type="button" disabled class="${k === p.answer ? 'ok' : ''}"><i>${'ABCD'[k]}</i><span>${esc(c)}</span></button>`).join('')}</div>` : ''}
+      const ansText = !p.choices ? String(p.answer) : `${'ABCD'[p.answer]}. ${p.choices[p.answer]}`;
+      body = `${p.choices ? `<div class="choices">${p.choices.map((c, k) => `<button type="button" disabled class="${k === p.answer ? 'ok' : ''}"><i>${'ABCD'[k]}</i><span>${esc(c)}</span></button>`).join('')}</div>` : ''}
         <div class="res ${p.solved ? 'ok' : 'ng'}"><b class="h">${p.solved ? '正解' : '不正解'}${p.rated && p.delta ? `<span class="d ${p.delta > 0 ? 'up' : 'dn'}">${p.delta > 0 ? '+' : ''}${p.delta}</span>` : ''}</b>
         答え: <span class="a">${esc(ansText)}</span><br>${esc(p.explain)}</div>`;
     }
@@ -44,9 +44,9 @@
     state = d;
     const order = d.problems.slice().sort((a, b) => (a.subj === b.subj ? a.d - b.d : a.subj === 'math' ? -1 : 1));
     app.innerHTML = meCard(d.me, d.today && d.nextAt) +
-      `<div class="dayhead"><b>${d.today ? '今日の問題' : fmtDay(d.day) + 'の問題'}</b><span>${fmtDay(d.day)}・数学 2 問・英語 2 問${d.today ? '・解くとレーティングが上がる' : ''}</span></div>` +
+      `<div class="dayhead"><b>${d.today ? '今日の問題' : fmtDay(d.day) + 'の問題'}</b><span>${fmtDay(d.day)}・${[...new Set(order.map((p) => SUBJ[p.subj]))].map((n) => `${n} ${order.filter((p) => SUBJ[p.subj] === n).length} 問`).join('・')}${d.today ? '・解くとレーティングが上がる' : ''}</span></div>` +
       order.map((p, i) => problemCard(p, order.filter((x) => x.subj === p.subj).indexOf(p), d.day)).join('') +
-      `<p class="note">数学は整数で答えます。どの問題も間違えられるのは ${d.problems[0] ? d.problems[0].maxWrong - 1 : 2} 回まで (3 回目で終わり)。間違えるほど上がり方が小さくなり、あきらめるか 3 回間違えると少し下がります。前の日の問題は練習で、レーティングは変わりません。</p>`;
+      `<p class="note">選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。どの問題も間違えられるのは ${d.problems[0] ? d.problems[0].maxWrong - 1 : 2} 回まで (3 回目で終わり)。間違えるほど上がり方が小さくなり、あきらめるか 3 回間違えると少し下がります。前の日の問題は練習で、レーティングは変わりません。</p>`;
     clearInterval(timer);
     if (d.today && d.nextAt) { const tick = () => { const el = $('#cd'); if (!el) return clearInterval(timer); const s = Math.max(0, Math.floor((d.nextAt - Date.now()) / 1000)); el.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':'); if (s <= 0) { clearInterval(timer); load(); } }; tick(); timer = setInterval(tick, 1000); }
   }

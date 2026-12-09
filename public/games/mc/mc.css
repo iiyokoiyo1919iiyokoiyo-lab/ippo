@@ -27,6 +27,9 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(30px + env(safe-area-i
 .pb .tag{display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px;font-weight:800}
 .pb .sj{padding:2px 9px;border-radius:999px;background:#3b9cff22;color:#9fd0ff}
 .pb .sj.english{background:#2fd27a22;color:#9ff0c4}
+.pb .sj.phys{background:#ff8a2b22;color:#ffc794}
+.pb .sj.chem{background:#2fd27a22;color:#9ff0c4}
+.pb .sj.bio{background:#c77dff22;color:#e2bfff}
 .pb .df{color:var(--mu)}
 .pb .df b{color:var(--tx)}
 .pb .st{margin-left:auto;color:var(--mu);font-weight:600}

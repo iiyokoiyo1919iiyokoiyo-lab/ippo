@@ -1,4 +1,4 @@
-# 毎日難問「数英チャレンジ」: 数学の答えを総当たりで確かめる  python3 tools/mc_check.py (mc-problems.js の答えとくらべる)
+# 毎日難問「数理チャレンジ」: 数学の答えを総当たりで確かめる  python3 tools/mc_check.py (mc-problems.js の答えとくらべる)
 import math, itertools
 from fractions import Fraction
 from math import gcd, comb, isqrt
@@ -87,7 +87,65 @@ A['m39']=sum(1 for a in range(1,101) for b in range(1,101) if (a*a+b*b)%(a+b)==0
 A['m40']=sum(1 for n in range(1,1000) if sum(int(d)**3 for d in str(n))%n==0)
 A['m41']=sum(1 for s in itertools.product(range(3),repeat=8) if all(s[i]!=s[i+1] for i in range(7)) and s[0]!=s[7])
 A['m42']=next(n for n in range(2,10**5) if (pow(2,n,n)-2)%n==0 and any(n%p==0 for p in range(2,isqrt(n)+1)))
+
+# ===== 数学 I・A (a01〜a30) =====
+from fractions import Fraction as Fr
+def mn(fr): return fr.numerator+fr.denominator
+def rnd(v):
+    r=round(v); assert abs(v-r)<1e-6,(v); return r
+def tri_R_r(a,b,c):
+    s=(a+b+c)/2; S=math.sqrt(s*(s-a)*(s-b)*(s-c)); return a*b*c/(4*S), S/s
+A['a01']=sum(1 for a in range(-100,101) if (lambda v: v*v-2*a*v+a+6>0)(min(max(a,0),2)))
+A['a02']=min(k for k in range(-100,100) if (k+2)**2-4*(k+5)>0 and k+2>0 and k+5>0)
+A['a03']=rnd(tri_R_r(math.sqrt(49+64-56),7,8)[0]**2)
+R,r=tri_R_r(5,7,8); A['a04']=rnd(3*R*R+r*r)
+sol=[(a,b) for a in range(0,30) for b in range(a+1,30) if 16+a+b==30 and sum((x-6)**2 for x in [3,5,8,a,b])==34]
+assert len(sol)==1; A['a05']=sol[0][0]*sol[0][1]
+A['a06']=sum(1 for n in range(1,301) if (n%4==0 or n%6==0) and n%9)
+A['a07']=len({p for p in itertools.permutations('TOKYOTO') if 'OO' not in ''.join(p)})
+A['a08']=mn(Fr(sum(1 for t in itertools.product(range(1,7),repeat=3) if max(t)==5),216))
+A['a09']=mn((Fr(1,3)*Fr(2,5))/(Fr(1,3)*Fr(2,5)+Fr(2,3)*Fr(4,5)))
+A['a10']=mn(Fr(sum(max(c) for c in itertools.combinations(range(1,7),2)),15))
+seats=set()
+for p in itertools.permutations('BBBBGGG'):
+    if all(not(p[i]=='G' and p[(i+1)%7]=='G') for i in range(7)): seats.add(p)
+A['a11']=len(seats)*math.factorial(4)*math.factorial(3)//7  # 区別した人の並び ÷ 回転 7
+A['a12']=sum(1 for x in range(13) for y in range(13) for z in range(13) for w in range(13) if x+y+z+w==12 and x>=1 and y>=2)
+A['a13']=rnd(6*4-3*2)  # AD² = AB·AC − BD·DC (BD:DC = 6:4)
+bd=5*6/10; cos=(36+25-16)/(2*6*5); A['a13']=rnd(36+bd*bd-2*6*bd*cos)
+A['a14']=4*(4+5)//3-3
+B=(Fr(1),Fr(0)); C=(Fr(0),Fr(1)); P=(Fr(2,3),Fr(0)); Q=(Fr(0),Fr(3,4))
+# B + t(Q−B) = C + s(P−C) を解く
+# y から s = 1 − 3t/4、x の式 1 − t = (2/3)s に入れて t を求める (1 次なので 2 点で決まる)
+g=lambda t: (1-t)-Fr(2,3)*(1-Fr(3,4)*t)
+t=-g(Fr(0))/(g(Fr(1))-g(Fr(0))); assert g(t)==0; X=(1-t, t*Fr(3,4))
+def area(p,q,r): return abs((q[0]-p[0])*(r[1]-p[1])-(r[0]-p[0])*(q[1]-p[1]))/2
+A['a15']=int(area((0,0),B,C)/area(B,X,C))
+A['a16']=sum(1 for x in range(1,1000) for y in range(1,1000) if 7*x+11*y==1000)
+A['a17']=sum(1 for n in range(1,101) if (n*n+n+5)%7==0)
+A['a18']=sum(1 for n in range(1,101) if gcd(n*n+3,n+2)==7)
+A['a19']=next(n for n in range(1,10000) if nd(n)==12 and sum(1 for d in divs(n) if d%2)==4)
+def ndig(n,b):
+    k=0
+    while n: n//=b; k+=1
+    return k
+A['a20']=sum(1 for n in range(1,1000) if ndig(n,5)==3 and ndig(n,7)==3)
+sols=set()
+for k in range(-4000,4001):
+    a=Fr(k,1000); v=min(max(Fr(2),a),a+2)
+    if v*v-4*v+3==0: sols.add(a)
+A['a21']=int(sum(sols))
+A['a22']=sum(1 for x in range(-50,51) if abs(x-3)+abs(x+5)<=12)
+A['a23']=sum(a for a in range(-50,51) if sum(1 for x in range(-100,101) if x*x-(a+3)*x+3*a<0)==3)
+A['a24']=sum(n for n in range(1,100) if sq(n*n+60))
+x=(1+5**0.5)/2; A['a25']=rnd(x**5-x**-5)
+# 円に内接: AC² = 4+9−12cosB = 16+25+40cosB
+cb=Fr(4+9-16-25, 12+40); A['a26']=int(13*(13-12*cb))
+A['a27']=mn(Fr(sum(1 for p in itertools.product('HT',repeat=6) if p.count('H')>=4),64))
+A['a28']=sum(1 for t in itertools.combinations(range(1,10),3) if math.prod(t)%4==0)
+A['a29']=mn(Fr(sum(1 for p in itertools.product(range(3),repeat=4) if len(set(p))!=2),81))
+A['a30']=rnd((6**3/(6*math.sqrt(2)))**2)
 import json,subprocess,sys
-P=json.loads(subprocess.check_output(['node','-e',"const M=require('./mc-problems.js');console.log(JSON.stringify(M.MATH.map(p=>[p.id,p.a])))"]))
+P=json.loads(subprocess.check_output(['node','-e',"const M=require('./mc-problems.js');console.log(JSON.stringify([...M.MATH,...M.MATH_IA].map(p=>[p.id,p.a])))"]))
 bad=[(i,a,A.get(i)) for i,a in P if A.get(i)!=a]
 print('checked',len(P),'mismatch',bad); sys.exit(1 if bad else 0)

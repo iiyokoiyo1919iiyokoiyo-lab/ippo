@@ -3087,13 +3087,13 @@ window.addEventListener('message', (e) => {
   if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-pachinko') return;
   if (e.data.type === 'exit') location.hash = '#/games';
 });
-// 毎日難問「数英チャレンジ」(/games/mc/ を iframe で開く。画面いっぱい)。いまはテスターだけ
+// 毎日難問「数理チャレンジ」(/games/mc/ を iframe で開く。画面いっぱい)。いまはテスターだけ
 async function viewMc() {
   let ok = false; try { ok = (await api('/mc-access', { noAuthPrompt: true })).ok; } catch {}
-  if (!ok) { main.innerHTML = pageHead({ title: '数英チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
-  main.innerHTML = pageHead({ title: '数英チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  if (!ok) { main.innerHTML = pageHead({ title: '数理チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: '数理チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
   $('#mc-frame')?.remove();
-  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'mc-frame'; frame.src = '/games/mc/'; frame.title = '数英チャレンジ';
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'mc-frame'; frame.src = '/games/mc/'; frame.title = '数理チャレンジ';
   document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
   viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
 }
@@ -3208,7 +3208,7 @@ function viewGames() {
         <span class="chip chip-accent">⚔️ ひとりで遊ぶ</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/mc" id="mc-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">∑</span>
-      <span class="game-card-body"><b>数英チャレンジ <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時に数学・英語の難問が 4 問。解くとレーティングが上がる。過去の問題で練習もできます</span>
+      <span class="game-card-body"><b>数理チャレンジ <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時に数学 I・A と理科基礎 (物理・化学・生物) の入試レベルの問題が 4 問。解くとレーティングが上がる。過去の問題で練習もできます</span>
         <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/keiba" id="keiba-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🐎</span>
@@ -3251,7 +3251,7 @@ function viewGames() {
   // ブリードモンスターズはテスト中 (テスターにだけ一覧に出す)
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
-  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // 数英チャレンジ: テスターだけ
+  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // 数理チャレンジ: テスターだけ
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
   if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ

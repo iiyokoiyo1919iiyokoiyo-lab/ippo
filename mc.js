@@ -1,9 +1,9 @@
-// 毎日難問「数英チャレンジ」(public/games/mc/)
+// 毎日難問「数理チャレンジ」(public/games/mc/)
 //   ・毎日 0 時 (日本時間) に 数学 2 問・英語 2 問 (問題は mc-problems.js。サーバーだけが持つ・答えはブラウザに送らない)
 //   ・その日の問題を解くとレーティングが上がる (問題ごとの難易度レートとのイロレーティング)。間違えると増え方が減り、3 回間違えるかあきらめると少し下がる
 //   ・前の日の問題は練習 (レートは変わらない)。解くかあきらめると解説が見られる
 //   ・いまはテスターだけ (環境変数 MC_TESTERS・未設定なら RCN413・`*` で全員)
-const { MATH, ENGLISH } = require('./mc-problems');
+const { MATH, ENGLISH, MATH_IA, SCIENCE } = require('./mc-problems');
 
 const MIGRATION = `
 CREATE TABLE IF NOT EXISTS mc_players (
@@ -31,11 +31,29 @@ function halves(list) {
   return [mix(s.slice(0, h), 5), mix(s.slice(h), 8)]; // 掛ける数は 21 と互いに素 (全部の問題が順に出る)
 }
 const [M1, M2] = halves(MATH), [E1, E2] = halves(ENGLISH);
-const BY_ID = new Map([...MATH.map((p) => [p.id, { ...p, subj: 'math' }]), ...ENGLISH.map((p) => [p.id, { ...p, subj: 'english' }])]);
+// 2026-12-10 から: 数学 I・A 2 問 + 理科 2 問 (物理基礎・化学基礎・生物基礎のうち 2 科目を日替わり)
+const SWITCH = '2026-12-10';
+function halves2(list, k1, k2) {
+  const s = list.slice().sort((a, b) => a.d - b.d), h = Math.ceil(s.length / 2);
+  const mix = (arr, k) => arr.map((_, i) => arr[(i * k) % arr.length]);
+  return [mix(s.slice(0, h), k1), mix(s.slice(h), k2)];
+}
+const [IA1, IA2] = halves2(MATH_IA, 4, 7); // 15 と互いに素
+const SCI = { phys: [], chem: [], bio: [] };
+for (const p of SCIENCE) SCI[p.s].push(p);
+for (const k of Object.keys(SCI)) { const s = SCI[k].slice().sort((a, b) => a.d - b.d); SCI[k] = s.map((_, i) => s[(i * 5) % s.length]); } // 12 と互いに素
+const SCI_PAIRS = [['phys', 'chem'], ['chem', 'bio'], ['bio', 'phys']];
+const BY_ID = new Map([...MATH.map((p) => [p.id, { ...p, subj: 'math' }]), ...ENGLISH.map((p) => [p.id, { ...p, subj: 'english' }]),
+  ...MATH_IA.map((p) => [p.id, { ...p, subj: 'math' }]), ...SCIENCE.map((p) => [p.id, { ...p, subj: p.s }])]);
+const at = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
 function setFor(day) {
   const i = dayIndex(day); if (i < 0) return [];
-  const at = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
-  return [at(M1, i), at(M2, i), at(E1, i), at(E2, i)].map((p) => p.id);
+  if (day < SWITCH) return [at(M1, i), at(M2, i), at(E1, i), at(E2, i)].map((p) => p.id);
+  const j = dayIndex(day) - dayIndex(SWITCH);
+  // 科目の組は 3 日で一巡。それぞれの科目は 3 日に 2 回出るので、出た回数で順に進める
+  const [s1, s2] = SCI_PAIRS[j % 3];
+  const cnt = (s) => Math.floor(j / 3) * 2 + SCI_PAIRS.slice(0, j % 3).filter((p) => p.includes(s)).length;
+  return [at(IA1, j), at(IA2, j), at(SCI[s1], cnt(s1)), at(SCI[s2], cnt(s2))].map((p) => p.id);
 }
 // 答えの書き方をそろえる (全角の数字・マイナス・カンマ・空白)
 const normInt = (s) => String(s || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[−ー－‐]/g, '-').replace(/[,，\s]/g, '');
@@ -47,7 +65,7 @@ module.exports = function install(app, ctx) {
   const TESTERS = new Set(String(process.env.MC_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
   const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
   app.get('/api/mc-access', (req, res) => res.json({ ok: isTester(req.user) }));
-  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: '数英チャレンジはまだテスト中です' })));
+  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: '数理チャレンジはまだテスト中です' })));
 
   const qIns = db.prepare('INSERT OR IGNORE INTO mc_players (user_id, updated_at) VALUES (?, ?)');
   const qMe = db.prepare('SELECT * FROM mc_players WHERE user_id = ?');
@@ -107,7 +125,7 @@ module.exports = function install(app, ctx) {
       if (a.solved || a.failed) { db.exec('ROLLBACK'); return res.json({ already: true, problem: problemOut(pid, day, a, today), me: meOut(pl) }); }
       let correct = false;
       if (!giveup) {
-        if (p.subj === 'math') { const v = normInt(req.body?.answer); if (!/^-?\d{1,12}$/.test(v)) { db.exec('ROLLBACK'); return res.status(400).json({ error: '整数で答えてください' }); } correct = Number(v) === p.a; }
+        if (!p.c) { const v = normInt(req.body?.answer); if (!/^-?\d{1,12}$/.test(v)) { db.exec('ROLLBACK'); return res.status(400).json({ error: '整数で答えてください' }); } correct = Number(v) === p.a; }
         else { const v = Number(req.body?.answer); if (!Number.isInteger(v) || v < 0 || v >= p.c.length) { db.exec('ROLLBACK'); return res.status(400).json({ error: '選んでください' }); } correct = v === p.a; }
       }
       const wrong = a.wrong + (correct || giveup ? 0 : 1);
