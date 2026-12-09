@@ -2897,6 +2897,7 @@ function route() {
   if (h === '/quiz') { setActiveNav('games'); return viewQuiz(); }
   if (h === '/pachinko') { setActiveNav('games'); return viewPachinko(); }
   if (h === '/keiba') { setActiveNav('games'); return viewKeiba(); }
+  if (h === '/mc') { setActiveNav('games'); return viewMc(); }
   if (h === '/civ') { setActiveNav('games'); return viewCiv(); }
   if (h === '/bounce' || h.startsWith('/bounce?')) { setActiveNav('games'); return viewBounce(new URLSearchParams(h.split('?')[1] || '').get('room')); }
   if (h === '/horse/race') { setActiveNav('games'); return viewRace(); }
@@ -3086,6 +3087,22 @@ window.addEventListener('message', (e) => {
   if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-pachinko') return;
   if (e.data.type === 'exit') location.hash = '#/games';
 });
+// 毎日難問「数英チャレンジ」(/games/mc/ を iframe で開く。画面いっぱい)。いまはテスターだけ
+async function viewMc() {
+  let ok = false; try { ok = (await api('/mc-access', { noAuthPrompt: true })).ok; } catch {}
+  if (!ok) { main.innerHTML = pageHead({ title: '数英チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: '数英チャレンジ', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  $('#mc-frame')?.remove();
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'mc-frame'; frame.src = '/games/mc/'; frame.title = '数英チャレンジ';
+  document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
+  viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
+}
+window.addEventListener('message', (e) => {
+  const f = $('#mc-frame');
+  if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-mc') return;
+  if (e.data.type === 'login') openAuth();
+  if (e.data.type === 'exit') location.hash = '#/games';
+});
 // 競馬の機種「神域ダービー」(/games/keiba/ を iframe で開く。画面いっぱい)。いまはテスターだけ
 async function viewKeiba() {
   let ok = false; try { ok = (await api('/keiba-access', { noAuthPrompt: true })).ok; } catch {}
@@ -3189,6 +3206,10 @@ function viewGames() {
       <span class="game-card-art mb-art" aria-hidden="true">⚔️</span>
       <span class="game-card-body"><b>神域ノ刻 <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>和風ファンタジーのデジタルパチンコ。保留・リーチ・大当たり・神域RUSH・上位RUSH「神域覚醒・極」。ゲームの中だけのポイントで遊びます (お金・コインは使いません)</span>
         <span class="chip chip-accent">⚔️ ひとりで遊ぶ</span></span>${icon('chevron', 'chev')}</a>
+    <a class="card game-card game-card-new" href="#/mc" id="mc-game" style="display:none">
+      <span class="game-card-art mb-art" aria-hidden="true">∑</span>
+      <span class="game-card-body"><b>数英チャレンジ <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時に数学・英語の難問が 4 問。解くとレーティングが上がる。過去の問題で練習もできます</span>
+        <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/keiba" id="keiba-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🐎</span>
       <span class="game-card-body"><b>神域ダービー <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>競走馬の能力を抽選で決め、血統をつないでレースで勝つ競馬シミュレーション。ゲームの中の玉だけで遊びます (お金・コインは使いません)</span>
@@ -3230,6 +3251,7 @@ function viewGames() {
   // ブリードモンスターズはテスト中 (テスターにだけ一覧に出す)
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
+  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // 数英チャレンジ: テスターだけ
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
   if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ
