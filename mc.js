@@ -4,7 +4,7 @@
 //   ・その日のコンテストに「参加」すると 90 分 (0 時まで) の持ち時間。問題ごとに難易度から決めた点数・順位表 (点 → 時間 + 間違い 5 分)
 //   ・コンテスト中に解くとレーティングも動く (問題ごとの難易度レートとのイロレーティング)。間違えると増え方が減り、3 回間違えるかあきらめると少し下がる
 //   ・時間が終わった問題・前の日の問題は練習 (レートは変わらない)。解くかあきらめると解説と、みんなが書いた解法が見られる (解いた人は解法を書ける)
-//   ・いまはテスターだけ (環境変数 MC_TESTERS・未設定なら RCN413・`*` で全員)
+//   ・2026-12-10 に一般公開 (ログインしている人ならだれでも)
 const { MATH, ENGLISH, MATH_IA, SCIENCE } = require('./mc-problems');
 const { DAILY } = require('./mc-daily'); // 日付ごとの問題 (その日はみんな同じ問題・くり返しなし)
 
@@ -124,10 +124,9 @@ module.exports = function install(app, ctx) {
   db.migrate('2026-12-09-mc', MIGRATION);
   db.migrate('2026-12-10-mc-contest', MIGRATION2);
   db.migrate('2026-12-11-mc-subject', MIGRATION3);
-  const TESTERS = new Set(String(process.env.MC_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
-  const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
+  const isTester = (u) => !!u; // 2026-12-10 に一般公開 (前はテスターだけ・環境変数 MC_TESTERS)
   app.get('/api/mc-access', (req, res) => res.json({ ok: isTester(req.user) }));
-  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: 'ISE&Sはまだテスト中です' })));
+  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: 'ログインしてください' })));
 
   const qIns = db.prepare('INSERT OR IGNORE INTO mc_players (user_id, updated_at) VALUES (?, ?)');
   const qMe = db.prepare('SELECT * FROM mc_players WHERE user_id = ?');
