@@ -138,7 +138,7 @@
     const cell = (c, p) => !c ? '<td class="c"></td>' : c.s ? `<td class="c ok"><b>${c.pts}</b><small>${fmtT(c.t)}${c.w ? `<i>(${c.w})</i>` : ''}</small></td>` : `<td class="c ng">${c.f ? '×' : ''}${c.w ? `<small>(${c.w})</small>` : ''}</td>`;
     app.innerHTML = `<div class="dayhead"><b>${d.today ? '今日' : fmtDay(d.day)}の順位表</b><span>${d.rows.length} 人・満点 ${d.max} 点${d.me ? `・あなたは ${d.me.score ? d.me.place + ' 位' : 'まだ 0 点'}` : ''}</span></div>
       <div class="stwrap"><table class="stand"><thead><tr><th>順位</th><th class="nm">名前</th><th>得点</th>${d.problems.map((p, i) => `<th><span class="sj ${p.subj}">${SUBJ[p.subj].slice(0, 2)}</span><small>${p.pts}</small></th>`).join('')}</tr></thead>
-      <tbody>${d.rows.map((r) => `<tr class="${r.me ? 'mine' : ''}"><td class="pl p${r.place}">${r.score ? r.place : '−'}</td><td class="nm">${esc(r.name)}${r.running ? ' <span class="live-dot"></span>' : ''}</td><td class="sc"><b>${r.score}</b><small>${r.score ? fmtT(r.time) : ''}</small></td>${r.cells.map(cell).join('')}</tr>`).join('') || `<tr><td colspan="${3 + d.problems.length}" class="empty">まだだれも参加していません</td></tr>`}</tbody></table></div>
+      <tbody>${d.rows.map((r) => `<tr class="${r.me ? 'mine' : ''}"><td class="pl ${r.score ? "p" + r.place : ""}">${r.score ? r.place : '−'}</td><td class="nm">${esc(r.name)}${r.running ? ' <span class="live-dot"></span>' : ''}</td><td class="sc"><b>${r.score}</b><small>${r.score ? fmtT(r.time) : ''}</small></td>${r.cells.map(cell).join('')}</tr>`).join('') || `<tr><td colspan="${3 + d.problems.length}" class="empty">まだだれも参加していません</td></tr>`}</tbody></table></div>
       <p class="note">得点の下は時間 (参加してから最後に解くまで + 間違い 1 回につき 5 分)。( ) は間違えた回数。● は時間中の人。</p>`;
   }
   async function viewArchive() {

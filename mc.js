@@ -284,9 +284,9 @@ module.exports = function install(app, ctx) {
 function titleOf(r) {
   if (r >= 2400) return { name: '伝説', color: '#ff3b5c' };
   if (r >= 2100) return { name: '達人', color: '#ff8a2b' };
-  if (r >= 1800) return { name: '上級', color: '#ffd23c' };
-  if (r >= 1500) return { name: '中級', color: '#3b9cff' };
-  if (r >= 1300) return { name: '初段', color: '#2fd27a' };
-  return { name: '入門', color: '#9aa6c4' };
+  if (r >= 1800) return { name: '上級', color: '#c99400' };
+  if (r >= 1500) return { name: '中級', color: '#2f7cf6' };
+  if (r >= 1300) return { name: '初段', color: '#12a660' };
+  return { name: '入門', color: '#7a869e' };
 }
 module.exports.setFor = setFor; module.exports.dayOf = dayOf; module.exports.ptsOf = ptsOf;
