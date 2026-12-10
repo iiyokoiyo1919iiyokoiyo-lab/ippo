@@ -2898,6 +2898,7 @@ function route() {
   if (h === '/pachinko') { setActiveNav('games'); return viewPachinko(); }
   if (h === '/keiba') { setActiveNav('games'); return viewKeiba(); }
   if (h === '/mc') { setActiveNav('games'); return viewMc(); }
+  if (h === '/pz') { setActiveNav('games'); return viewPz(); }
   if (h === '/civ') { setActiveNav('games'); return viewCiv(); }
   if (h === '/bounce' || h.startsWith('/bounce?')) { setActiveNav('games'); return viewBounce(new URLSearchParams(h.split('?')[1] || '').get('room')); }
   if (h === '/horse/race') { setActiveNav('games'); return viewRace(); }
@@ -3116,6 +3117,22 @@ window.addEventListener('message', (e) => {
   if (e.data.type === 'login') openAuth();
   if (e.data.type === 'exit') location.hash = '#/games';
 });
+// ペンシルパズル「パズリエ」(/games/pencil/ を iframe で開く。画面いっぱい)。ログインしている人ならだれでも
+async function viewPz() {
+  let ok = false; try { ok = (await api('/pz-access', { noAuthPrompt: true })).ok; } catch {}
+  if (!ok) { main.innerHTML = pageHead({ title: 'パズリエ', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ログインしてください', text: 'ログインすると遊べます' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: 'パズリエ', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  $('#pz-frame')?.remove();
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'pz-frame'; frame.src = '/games/pencil/'; frame.title = 'パズリエ';
+  document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
+  viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
+}
+window.addEventListener('message', (e) => {
+  const f = $('#pz-frame');
+  if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-pz') return;
+  if (e.data.type === 'login') openAuth();
+  if (e.data.type === 'exit') location.hash = '#/games';
+});
 // 競馬の機種「神域ダービー」(/games/keiba/ を iframe で開く。画面いっぱい)。いまはテスターだけ
 async function viewKeiba() {
   let ok = false; try { ok = (await api('/keiba-access', { noAuthPrompt: true })).ok; } catch {}
@@ -3223,6 +3240,10 @@ function viewGames() {
       <span class="game-card-art mb-art" aria-hidden="true">∑</span>
       <span class="game-card-body"><b>ISE&amp;S <span class="chip chip-accent" style="font-size:10px">NEW</span></b><span>毎日の数理英コンテスト。数学・理科・英語それぞれ 5 問 (簡単〜難問) を 60 分で。教科ごとの順位表・レーティング・みんなの解法</span>
         <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
+    <a class="card game-card game-card-new" href="#/pz" id="pz-game" style="display:none">
+      <span class="game-card-art mb-art" aria-hidden="true">✎</span>
+      <span class="game-card-body"><b>パズリエ <span class="chip chip-accent" style="font-size:10px">NEW</span></b><span>毎日のペンシルパズル。数独・お絵かきロジック・四角に切れ・バイナリ・ビルディング・不等号から別々のジャンルを 3 問 + 論理パズル 1 問。クリアタイムのランキング</span>
+        <span class="chip chip-accent">✎ 毎日 4 問</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/keiba" id="keiba-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🐎</span>
       <span class="game-card-body"><b>神域ダービー <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>競走馬の能力を抽選で決め、血統をつないでレースで勝つ競馬シミュレーション。ゲームの中の玉だけで遊びます (お金・コインは使いません)</span>
@@ -3265,6 +3286,7 @@ function viewGames() {
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
   if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // ISE&S: ログインしている人 (2026-12-10 に一般公開)
+  if (me) api('/pz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pz-game')) $('#pz-game').style.display = ''; }).catch(() => {}); // パズリエ: ログインしている人
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
   if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ
