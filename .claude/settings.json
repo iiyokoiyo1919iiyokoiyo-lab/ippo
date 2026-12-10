@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:www.dnc.ac.jp)",
+      "WebFetch(domain:*.ac.jp)",
+      "WebFetch(domain:www.kyoto-u.ac.jp)",
+      "WebFetch(domain:www.u-tokyo.ac.jp)"
+    ]
+  }
+}
