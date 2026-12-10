@@ -1,0 +1,51 @@
+[migration] 2026-11-20-banned-words を適用しました
+[migration] 2026-11-17-pixel-world を適用しました
+[migration] 2026-11-17-dm-presence を適用しました
+[migration] 2026-11-22-push を適用しました
+[migration] 2026-11-18-avatars を適用しました
+[migration] 2026-11-18-announcements を適用しました
+[migration] 2026-11-18-post-images を適用しました
+[migration] 2026-11-24-post-videos を適用しました
+[migration] 2026-11-18-verifications を適用しました
+[migration] 2026-11-19-horse-game を適用しました
+[migration] 2026-11-21-race を適用しました
+[migration] 2026-11-20-game-runs を適用しました
+[migration] 2026-11-20-card-battlers を適用しました
+[migration] 2026-11-22-card-horses を適用しました
+[migration] 2026-11-23-card-horses-ur を適用しました
+[migration] 2026-11-23-card-scrolls を適用しました
+[migration] 2026-11-24-card-quests を適用しました
+[migration] 2026-11-25-horse-exclusive-skills を適用しました
+[migration] 2026-11-26-card-high-level を適用しました
+[migration] 2026-11-27-card-battle-decks を適用しました
+[migration] 2026-11-28-user-titles を適用しました
+[migration] 2026-11-29-card-monsters を適用しました
+[migration] 2026-11-30-card-monsters-limited を適用しました
+[migration] 2026-11-21-fes-lr-copies を適用しました
+[migration] 2026-11-23-hard-quest-rank-coins を適用しました
+[migration] 2026-11-29-card-monsters-z-mr を適用しました
+[migration] 2026-11-25-official を適用しました
+[migration] 2026-11-21-poker を適用しました
+[migration] 2026-11-20-monster-breeders を適用しました
+[migration] 2026-11-20-monster-mutations を適用しました
+[migration] 2026-11-21-monster-folders を適用しました
+[migration] 2026-11-20-monster-shop を適用しました
+[migration] 2026-11-21-arena-ranks を適用しました
+[migration] 2026-11-22-baseball を適用しました
+[migration] 2026-11-23-bb-career を適用しました
+[migration] 2026-11-27-bounce を適用しました
+[migration] 2026-12-02-quiz を適用しました
+[quiz] 問題 1369 問
+[migration] 2026-12-09-mc を適用しました
+[migration] 2026-12-10-mc-contest を適用しました
+[migration] 2026-12-05-pc-scores を適用しました
+[migration] 2026-11-30-civ を適用しました
+[migration] 2026-12-01-civ-m3 を適用しました
+[migration] 2026-12-02-civ-m4 を適用しました
+[migration] 2026-12-03-civ-m5 を適用しました
+[migration] 2026-12-04-civ-society を適用しました
+[migration] 2026-11-21-treasure を適用しました
+(node:479) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+IppO running on http://localhost:4711
+[bb] シーズン 6 終了 (KING: なし)

@@ -14,9 +14,19 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/favicon.svg">
-<link rel="stylesheet" href="/style.css?v=114">
+<link rel="stylesheet" href="/style.css?v=115">
 </head>
 <body>
+<!-- 開いたときのカットイン (CSS だけで動いて自動で消える・タップで飛ばす。app.js の introSkip) -->
+<div id="intro" aria-hidden="true">
+  <div class="in-band in-b1"></div><div class="in-band in-b2"></div><div class="in-band in-b3"></div>
+  <div class="in-core">
+    <div class="in-mark"><span class="in-ring"></span><span class="in-dot"></span></div>
+    <div class="in-name"><span>I</span><span>p</span><span>p</span><span>O</span></div>
+    <div class="in-sub">学校のための、安心して使える SNS</div>
+  </div>
+  <div class="in-flash"></div>
+</div>
 <!-- アイコン (SVG スプライト。線幅・角の丸みを統一) -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z"/></symbol>
@@ -199,6 +209,6 @@
 <div class="menu hidden" id="menu" role="menu"></div>
 
 <script src="/cards-art.js?v=29"></script>
-<script src="/app.js?v=150"></script>
+<script src="/app.js?v=151"></script>
 </body>
 </html>

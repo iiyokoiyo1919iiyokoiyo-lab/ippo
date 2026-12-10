@@ -1,4 +1,4 @@
-/* 数理英コンテスト — 白を基調にしたデザイン (青のアクセント・細い線・角丸 14/10px) */
+/* ISE&S — 白を基調にしたデザイン (青のアクセント・細い線・角丸 14/10px) */
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 :root{--bg:#f4f6fb;--sf:#ffffff;--sf2:#f6f8fc;--ln:#e3e8f2;--ln2:#d3dbea;--tx:#101828;--mu:#6b7690;--blue:#2f7cf6;--blue2:#1f5fd6;--green:#12a660;--orange:#e8751a;--red:#e5384f;--gold:#b7860b;--sh:0 1px 2px #10182808,0 4px 16px #1018280a}

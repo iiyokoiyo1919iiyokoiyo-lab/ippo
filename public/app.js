@@ -2937,6 +2937,15 @@ function route() {
   viewHome();
 }
 window.addEventListener('hashchange', route);
+// 開いたときのカットイン (index.html の #intro・CSS で動く): タップかキーで飛ばす・終わったら消す
+(function introSkip() {
+  const el = document.getElementById('intro'); if (!el) return;
+  const gone = () => el.remove();
+  el.addEventListener('animationend', (e) => { if (e.target === el) gone(); });
+  const skip = () => { if (el.isConnected && !el.classList.contains('skip')) { el.classList.add('skip'); setTimeout(gone, 400); } };
+  el.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip, { once: true });
+  setTimeout(gone, 3200); // 念のため
+})();
 // 「戻る」ボタン: 履歴があれば前の画面へ
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-back]');
@@ -3087,13 +3096,13 @@ window.addEventListener('message', (e) => {
   if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-pachinko') return;
   if (e.data.type === 'exit') location.hash = '#/games';
 });
-// 毎日難問「数理英コンテスト」(/games/mc/ を iframe で開く。画面いっぱい)。いまはテスターだけ
+// 毎日難問「ISE&S」(/games/mc/ を iframe で開く。画面いっぱい)。いまはテスターだけ
 async function viewMc() {
   let ok = false; try { ok = (await api('/mc-access', { noAuthPrompt: true })).ok; } catch {}
-  if (!ok) { main.innerHTML = pageHead({ title: '数理英コンテスト', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
-  main.innerHTML = pageHead({ title: '数理英コンテスト', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  if (!ok) { main.innerHTML = pageHead({ title: 'ISE&amp;S', sub: 'ミニゲーム', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'ただいま準備中です', text: 'もうしばらくお待ちください' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: 'ISE&amp;S', sub: 'ミニゲーム', back: '#/games' }) + '<div class="horse-wrap"></div>';
   $('#mc-frame')?.remove();
-  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'mc-frame'; frame.src = '/games/mc/'; frame.title = '数理英コンテスト';
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'mc-frame'; frame.src = '/games/mc/'; frame.title = 'ISE&S';
   document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
   viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
 }
@@ -3208,7 +3217,7 @@ function viewGames() {
         <span class="chip chip-accent">⚔️ ひとりで遊ぶ</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/mc" id="mc-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">∑</span>
-      <span class="game-card-body"><b>数理英コンテスト <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時のコンテスト。数学 I・A・理科基礎・英語の難問 6 問を 90 分で。点数と順位表・レーティング・みんなの解法</span>
+      <span class="game-card-body"><b>ISE&amp;S <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時のコンテスト。数学 I・A・理科基礎・英語の難問 6 問を 90 分で。点数と順位表・レーティング・みんなの解法</span>
         <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/keiba" id="keiba-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🐎</span>
@@ -3251,7 +3260,7 @@ function viewGames() {
   // ブリードモンスターズはテスト中 (テスターにだけ一覧に出す)
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
-  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // 数理英コンテスト: テスターだけ
+  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // ISE&S: テスターだけ
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
   if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ

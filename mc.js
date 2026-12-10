@@ -1,4 +1,4 @@
-// 毎日難問「数理英コンテスト」(public/games/mc/)
+// 毎日難問「ISE&S」(public/games/mc/)
 //   ・毎日 0 時 (日本時間) に 数学 I・A 2 問・理科 2 問・英語 2 問 (問題は mc-problems.js。サーバーだけが持つ・答えはブラウザに送らない)
 //   ・その日のコンテストに「参加」すると 90 分 (0 時まで) の持ち時間。問題ごとに難易度から決めた点数・順位表 (点 → 時間 + 間違い 5 分)
 //   ・コンテスト中に解くとレーティングも動く (問題ごとの難易度レートとのイロレーティング)。間違えると増え方が減り、3 回間違えるかあきらめると少し下がる
@@ -85,7 +85,7 @@ module.exports = function install(app, ctx) {
   const TESTERS = new Set(String(process.env.MC_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
   const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
   app.get('/api/mc-access', (req, res) => res.json({ ok: isTester(req.user) }));
-  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: '数理英コンテストはまだテスト中です' })));
+  app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: 'ISE&Sはまだテスト中です' })));
 
   const qIns = db.prepare('INSERT OR IGNORE INTO mc_players (user_id, updated_at) VALUES (?, ?)');
   const qMe = db.prepare('SELECT * FROM mc_players WHERE user_id = ?');
