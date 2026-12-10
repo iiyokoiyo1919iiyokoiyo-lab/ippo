@@ -164,11 +164,11 @@ const CARDS = Object.fromEntries(CARD_LIST.map(([id, name, emoji, rarity, type, 
 const BY_RARITY = Object.fromEntries(Object.keys(RARITY).map((r) => [r, CARD_LIST.filter((c) => c[3] === r).map((c) => c[0])]));
 // ---------- 新キャラの登場日時 (この時刻より前は、ガチャにも図鑑にも出さない。端末にも送らない) ----------
 // テストのときは環境変数 CB_RELEASE_<ID> (ミリ秒の時刻) で上書きできる
-const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */, zantetsu: Date.parse('2026-12-01T08:00:00+09:00'), yomi: Date.parse('2026-12-11T08:00:00+09:00') }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
+const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */, zantetsu: Date.parse('2026-12-01T08:00:00+09:00'), yomi: Date.parse('2026-12-10T13:50:00+09:00') }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
 // まとめて追加したキャラ (1 体ずつではなく、まとめて 1 回だけお知らせする)
 const BULK_RELEASES = [
   { id: 'mega-2026-11', name: '新キャラ 50 体 大量追加', at: Date.parse('2026-11-19T23:30:00+09:00'), ids: ["crayon", "cutter", "sharpener", "binder", "envelope", "stamp", "inkpad", "clipboard", "highlighter", "brush", "palette", "calc", "notecard", "masking", "ballpen", "punch", "bookmark", "lead", "dust", "tapecut", "fudebako", "drafting", "colors", "sketch", "magnet", "whiteboard", "abacus", "inkbottle", "quill", "label", "gluestick", "calendar", "lamp", "clock", "setsquare", "origami", "seal", "diary", "sensu", "gem", "rainbowpen", "meteorruler", "sumiryu", "crystal", "gyokuji", "phoenix", "galaxy", "raimei", "hyoketsu", "sakura"] },
-  { id: 'gakuen-2026-12', name: '新シリーズ「学園の七不思議」', at: Date.parse('2026-12-11T08:00:00+09:00'), ids: ['kagami', 'ghosteraser', 'jusannote', 'chimebell', 'stairruler', 'portrait'] }, // SR 2・SSR 4 (恒常)
+  { id: 'gakuen-2026-12', name: '新シリーズ「学園の七不思議」', at: Date.parse('2026-12-10T13:50:00+09:00'), ids: ['kagami', 'ghosteraser', 'jusannote', 'chimebell', 'stairruler', 'portrait'] }, // SR 2・SSR 4 (恒常)
 ];
 for (const g of BULK_RELEASES) { const v = Number(process.env['CB_BULK_' + g.id.toUpperCase().replace(/-/g, '_')]); if (Number.isFinite(v) && v > 0) g.at = v; for (const id of g.ids) RELEASES[id] = g.at; }
 const BULK_IDS = new Set(BULK_RELEASES.flatMap((g) => g.ids));
@@ -226,7 +226,7 @@ function pricesNow(now = Date.now()) {
 // 1 体あたりの確率 = (そのレア度の本来の確率 ÷ そのレア度の種類数) × 倍率。上がった分だけ、ほかのレア度の確率が同じ割合で下がる
 // テストのときは環境変数 CB_RATEUP_START / CB_RATEUP_END (ミリ秒の時刻、END は 0 で終わりなし) で上書きできる
 const RATE_UPS = [
-  { name: '学園の七不思議 SSR 確率3倍', ids: ['jusannote', 'chimebell', 'stairruler', 'portrait'], mult: 3, start: Date.parse('2026-12-11T08:00:00+09:00'), end: Date.parse('2026-12-14T08:00:00+09:00') }, // 新シリーズの SSR 4 体
+  { name: '学園の七不思議 SSR 確率3倍', ids: ['jusannote', 'chimebell', 'stairruler', 'portrait'], mult: 3, start: Date.parse('2026-12-10T13:50:00+09:00'), end: Date.parse('2026-12-14T08:00:00+09:00') }, // 新シリーズの SSR 4 体
   { name: '恒常SSR 確率2倍', ids: ['gold', 'chalk', 'case'], mult: 2, start: Date.parse('2026-11-17T16:50:00+09:00'), end: Date.parse('2026-11-18T10:25:00+09:00') }, // 新キャラ (ハサミ丸) の登場で終わり、元の確率にもどる
 ];
 // ---------- ピックアップ (そのキャラ 1 体の確率を決まった % にする。ほかのキャラは元の確率のまま。ふえた分は、ほかのレア度が同じ割合で下がる) ----------
@@ -883,7 +883,7 @@ const QUESTS = [
     tip: '敵は ヨミ (つつむ)・呪いのノート (つつむ)・午前0時のチャイム (おもい)。✂️きる が 2 体に有利。ヨミは HP が半分を切ると攻撃 1.3 倍になるので、半分を切ったら一気にたたみかけよう。呪いのノートの「呪い」は 3 ターン目に最大 HP の 40% — 呪われたら交代してもダメージは消えないので、大化の改新・あの子の日記で消すか、倒される前に決着を。チャイムでわざの待ち時間がのびるので、わざは早めに。',
     enemy: [['yomi', 20], ['jusannote', 20], ['chimebell', 20]],
     titles: { 1: '真夜中の探偵🕯️', 2: '真夜中の助手🕯️' },
-    start: Date.parse('2026-12-11T08:00:00+09:00'), end: Date.parse('2026-12-15T08:00:00+09:00') },
+    start: Date.parse('2026-12-10T13:50:00+09:00'), end: Date.parse('2026-12-15T08:00:00+09:00') },
   { id: 'zantetsu-2026', name: '断罪の刃', boss: '断罪カッター ザンテツ', emoji: '🗡️', reward: 'zantetsu', bg: 'zanba', hard: true, boost: 0.727, // tune_oni quest:zantetsu-2026 (2026-12-02 測定: Lv18 の SSR・MR で勝率 26.7%)
     award: '断罪の刃、ついに折れる…！🗡️🗡️🗡️',
     hint: '⚔️ 攻撃力お化け！ 一撃で倒されても「不屈」で 1 回耐える',
