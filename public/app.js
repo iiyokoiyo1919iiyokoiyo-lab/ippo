@@ -3221,7 +3221,7 @@ function viewGames() {
         <span class="chip chip-accent">⚔️ ひとりで遊ぶ</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/mc" id="mc-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">∑</span>
-      <span class="game-card-body"><b>ISE&amp;S <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>毎日 0 時のコンテスト。数学 I・A・理科基礎・英語の難問 6 問を 90 分で。点数と順位表・レーティング・みんなの解法</span>
+      <span class="game-card-body"><b>ISE&amp;S <span class="chip chip-accent" style="font-size:10px">NEW</span></b><span>毎日の数理英コンテスト。数学・理科・英語それぞれ 5 問 (簡単〜難問) を 60 分で。教科ごとの順位表・レーティング・みんなの解法</span>
         <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/keiba" id="keiba-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">🐎</span>
@@ -3264,7 +3264,7 @@ function viewGames() {
   // ブリードモンスターズはテスト中 (テスターにだけ一覧に出す)
   if (me) api('/mon/access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mon-game')) $('#mon-game').style.display = ''; }).catch(() => {});
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
-  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // ISE&S: テスターだけ
+  if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // ISE&S: ログインしている人 (2026-12-10 に一般公開)
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
   if (me) api('/quiz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#quiz-game')) $('#quiz-game').style.display = ''; }).catch(() => {}); // ハヤオシ: テスターだけ

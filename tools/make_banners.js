@@ -203,6 +203,22 @@ function v2Html() {
   </div>`;
 }
 
+// ISE&S (毎日の数理英コンテスト) の一般公開
+function mcHtml() {
+  const subj = [['∑', '数学', '#1c7ed6'], ['⚗', '理科', '#2f9e44'], ['A', '英語', '#e8590c']];
+  return `<div class="bn" style="background:linear-gradient(150deg,#ffffff,#e7f0ff 55%,#d0e2ff);--r1:rgba(28,126,214,.12);--r2:transparent">
+    <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(28,126,214,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(28,126,214,.08) 1px,transparent 1px);background-size:40px 40px"></div>
+    <div style="position:absolute;left:40px;top:150px;font:900 300px/1 'Times New Roman',serif;color:rgba(28,126,214,.14)">∑</div>
+    <div class="ribbon" style="left:-40px;top:30px;background:linear-gradient(90deg,#1c7ed6,#4c6ef5)">📣 一般公開</div>
+    <div style="position:absolute;left:0;right:0;top:110px;text-align:center">
+      <div style="font:900 150px/1 system-ui,sans-serif;color:#1b2a4a;letter-spacing:.04em">ISE<span style="color:#1c7ed6">&amp;</span>S</div>
+      <div style="margin-top:10px;font-size:46px;font-weight:900;color:#1b2a4a">毎日の数理英コンテスト</div>
+      <div style="display:flex;justify-content:center;gap:22px;margin-top:30px">${subj.map(([e, n, c]) => `<div style="width:220px;padding:14px 0;border-radius:22px;background:#fff;border:4px solid ${c};box-shadow:0 8px 0 ${c}33"><div style="font:900 56px/1 serif;color:${c}">${e}</div><div style="font-size:36px;font-weight:900;color:#1b2a4a">${n}</div></div>`).join('')}</div>
+      <div style="margin-top:28px;display:inline-block;padding:10px 30px;border-radius:999px;background:#1b2a4a;color:#fff;font-size:30px;font-weight:800">各 5 問 (簡単〜難問)・60 分・順位表とレーティング</div>
+    </div>
+  </div>`;
+}
+
 // まとめて追加した新キャラ (SSR を大きく並べ、SR を小さく)
 function bulkHtml(g) {
   const n = (r) => g.ids.filter((id) => cards.CARDS[id].rarity === r).length;
@@ -255,6 +271,7 @@ function gachaHtml(n) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const jobs = [];
+  jobs.push({ name: 'mc-open', html: mcHtml(), art: null, arts: [] });
   jobs.push({ name: 'update-v2', html: v2Html(), art: ['yomi', 'MR'] });
   jobs.push({ name: 'update-lr-2026-11-20', html: lrHtml(), art: null, arts: [['raijin', 'LR'], ['watermid', 'LR']] });
   for (const g of cards.BULK_RELEASES) jobs.push({ name: bannerName('bulk', g.id), html: bulkHtml(g), art: null, arts: g.ids.filter((id) => cards.CARDS[id].rarity === 'SSR').concat(g.ids.filter((id) => cards.CARDS[id].rarity === 'SR').slice(0, 6)).map((id) => [id, cards.CARDS[id].rarity]) });
