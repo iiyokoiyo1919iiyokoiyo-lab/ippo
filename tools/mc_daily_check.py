@@ -21,7 +21,7 @@ for day in days:
             if pid in seen or pid in old: errs.append(f'{pid}: id が重複')
             seen.add(pid)
             if not str(p.get('t', '')).strip() or not str(p.get('e', '')).strip(): errs.append(f'{pid}: 問題文か解説がない')
-            if 'ref' in p and not re.fullmatch(r'.+大学 \d{4}年度', p['ref']): errs.append(f'{pid}: ref は「〇〇大学 2003年度」の形')
+            if 'ref' in p and not re.fullmatch(r'(.+大学|大学入学共通テスト|大学入試センター試験) \d{4}年度', p['ref']): errs.append(f'{pid}: ref は「〇〇大学 2003年度」「大学入学共通テスト 2023年度」の形')
             c = p.get('c')
             if c is not None:
                 if len(c) != 4 or len(set(c)) != 4: errs.append(f'{pid}: 選択肢は異なる 4 つ')
