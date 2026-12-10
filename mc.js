@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS mc_subj_entries (
   joined_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, PRIMARY KEY (user_id, day, subj)
 );
 CREATE INDEX IF NOT EXISTS mc_subj_entries_day ON mc_subj_entries (day, subj);`;
+const MIGRATION4 = `
+CREATE TABLE IF NOT EXISTS mc_coin_log (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, kind TEXT NOT NULL,
+  coins INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, day, kind)
+);`;
+// 共通コイン (ぶんバト・ブリードモンスターズと同じコイン・ctx.cbCoins): コンテストの時間中に正解すると点数の半分・教科の全問正解でボーナス・その日の教科ごとの 1〜3 位に賞金
+// (同じものは表 mc_coin_log の主キーで 1 回だけ。2026-12-10 から)
+const COINS = { rate: 0.5, full: 300, rank: { 1: 1000, 2: 600, 3: 300 }, since: '2026-12-10' };
 const CONTEST_MS = 90 * 60e3, PENALTY_MS = 5 * 60e3;
 // 点数: 難易度 1200 → 100 点・1600 → 300 点・2000 → 500 点 (50 点きざみ)
 const ptsOf = (d) => Math.max(100, Math.round((d - 1000) / 100) * 50);
@@ -124,6 +132,31 @@ module.exports = function install(app, ctx) {
   db.migrate('2026-12-09-mc', MIGRATION);
   db.migrate('2026-12-10-mc-contest', MIGRATION2);
   db.migrate('2026-12-11-mc-subject', MIGRATION3);
+  db.migrate('2026-12-10-mc-coins', MIGRATION4);
+  const qCoin = db.prepare('INSERT OR IGNORE INTO mc_coin_log (user_id, day, kind, coins, at) VALUES (?, ?, ?, ?, ?)');
+  const grant = (uid, day, kind, n) => { // 1 回だけ。返り値はわたした枚数 (もうわたしていたら 0)
+    if (!(n > 0) || !ctx.cbCoins || day < COINS.since) return 0;
+    if (!qCoin.run(uid, day, kind, n, Date.now()).changes) return 0;
+    ctx.cbCoins.add(uid, n); return n;
+  };
+  const coinsOn = (uid, day) => db.prepare('SELECT COALESCE(SUM(coins), 0) AS n FROM mc_coin_log WHERE user_id = ? AND day = ?').get(uid, day).n;
+  // その日が終わったら、教科ごとの 1〜3 位に賞金 (起動時と 10 分ごと・前の 3 日ぶんを見る)
+  function settle() {
+    try {
+      const today = dayOf();
+      for (let k = 1; k <= 3; k++) {
+        const day = addDays(today, -k);
+        if (day < COINS.since || !isContest(day)) continue;
+        for (const g of isSubj(day) ? ['math', 'science', 'english'] : [null]) {
+          for (const r of standings(day, g).rows) if (r.score > 0 && COINS.rank[r.place]) {
+            const n = grant(r.uid, day, 'rank:' + (g || 'all'), COINS.rank[r.place]);
+            if (n) console.log(`[mc] ${day} ${g || 'all'} ${r.place} 位 user ${r.uid} に ${n} コイン`);
+          }
+        }
+      }
+    } catch (e) { console.error('[mc] 賞金の計算に失敗', e); }
+  }
+  setTimeout(settle, 5000); setInterval(settle, 10 * 60e3).unref?.();
   const isTester = (u) => !!u; // 2026-12-10 に一般公開 (前はテスターだけ・環境変数 MC_TESTERS)
   app.get('/api/mc-access', (req, res) => res.json({ ok: isTester(req.user) }));
   app.use('/api/mc', (req, res, next) => (isTester(req.user) ? next() : res.status(req.user ? 403 : 401).json({ error: 'ログインしてください' })));
@@ -196,7 +229,7 @@ module.exports = function install(app, ctx) {
 
   app.get('/api/mc/today', requireAuth, (req, res) => {
     const day = dayOf(), next = Date.parse(addDays(day, 1) + 'T00:00:00+09:00');
-    res.json({ ...dayOut(req.user.id, day), me: meOut(me(req.user.id)), nextAt: next });
+    res.json({ ...dayOut(req.user.id, day), me: meOut(me(req.user.id)), nextAt: next, coins: { today: coinsOn(req.user.id, day), have: ctx.cbCoins ? ctx.cbCoins.get(req.user.id) : 0, rate: COINS.rate, full: COINS.full, rank: COINS.rank } });
   });
   app.get('/api/mc/day/:day', requireAuth, (req, res) => {
     const day = String(req.params.day);
@@ -328,8 +361,15 @@ module.exports = function install(app, ctx) {
         db.prepare(`UPDATE mc_players SET rating = ?, peak = MAX(peak, ?), rated = rated + ?, solved = solved + ?, failed = failed + ?, streak = ?, best_streak = MAX(best_streak, ?), last_day = ?, updated_at = ? WHERE user_id = ?`)
           .run(rating, rating, a.rated ? 1 : 0, correct ? 1 : 0, fail ? 1 : 0, streak, streak, last, now, uid);
       }
+      let coins = 0;
+      if (correct && a.rated && isContest(day)) { // 共通コイン: 点数の半分 + 教科の全問正解ボーナス
+        coins += grant(uid, day, 'solve:' + pid, Math.round(ptsFor(day, pid) * COINS.rate));
+        const ids = isSubj(day) ? groupSet(day, g) : setFor(day), e = entryOf(uid, day, g);
+        const done = qAttDay.all(uid, day).filter((x) => x.solved && x.rated && ids.includes(x.pid) && (!e || x.at >= e.joined_at)).length;
+        if (done === ids.length) coins += grant(uid, day, 'full:' + (g || 'all'), COINS.full);
+      }
       db.exec('COMMIT');
-      result = { correct, wrong, fail, delta, pts: correct && a.rated && isContest(day) ? ptsFor(day, pid) : 0, problem: problemOut(pid, day, qAtt.get(uid, day, pid), rated), me: meOut(qMe.get(uid)), contest: contestOut(uid, day, g), subj: g };
+      result = { coins, coinsTotal: coins ? ctx.cbCoins.get(uid) : undefined, correct, wrong, fail, delta, pts: correct && a.rated && isContest(day) ? ptsFor(day, pid) : 0, problem: problemOut(pid, day, qAtt.get(uid, day, pid), rated), me: meOut(qMe.get(uid)), contest: contestOut(uid, day, g), subj: g };
     } catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
     res.json(result);
   });

@@ -29,6 +29,12 @@
       <div><span class="tt" style="color:${esc(me.title.color)}">${esc(me.title.name)}</span><div class="sub">最高 ${me.peak}・解いた ${me.solved} 問・連続 ${me.streak} 日 (最高 ${me.bestStreak})</div></div>
       ${nextAt ? `<div class="cd">次の問題まで<b id="cd">--:--:--</b></div>` : '<div></div>'}</section>`;
   }
+  // 共通コイン (ぶんバト・ブリードモンスターズと同じコイン)
+  function coinCard(d) {
+    const c = d.coins; if (!c || !d.today) return '';
+    return `<section class="card coinbar"><div class="cb1"><span>🪙</span><div><b>今日かせいだ共通コイン <em>+${Number(c.today).toLocaleString()}</em></b><small>持っているコイン ${Number(c.have).toLocaleString()} (ぶんバト・ブリードモンスターズと共通)</small></div></div>
+      <p>コンテストの時間中に正解すると <b>点数の${Math.round(c.rate * 100)}%</b>・教科の全問正解で <b>+${Number(c.full)}</b>・その日の${d.groups ? '教科ごとの ' : ''}1〜3 位に <b>+${Number(c.rank[1])} / +${Number(c.rank[2])} / +${Number(c.rank[3])}</b> (次の日に届きます)</p></section>`;
+  }
   // コンテストの帯 (参加前・時間中・終わり)
   function contestCard(d) {
     const c = d.contest; if (!c) return '';
@@ -79,7 +85,7 @@
     const order = d.problems.slice();
     const subjLine = [...new Set(order.map((p) => SUBJ[p.subj]))].map((n) => `${n} ${order.filter((p) => SUBJ[p.subj] === n).length}`).join('・');
     const locked = order.some((p) => p.locked);
-    app.innerHTML = meCard(d.me, d.today && d.nextAt) + contestCard(d) + (locked ? '' :
+    app.innerHTML = meCard(d.me, d.today && d.nextAt) + coinCard(d) + contestCard(d) + (locked ? '' :
       `<div class="dayhead"><b>${d.today ? '今日の問題' : fmtDay(d.day) + 'の問題'}</b><span>${fmtDay(d.day)}・${subjLine}${d.contest && d.contest.live ? '' : d.today && !d.contest ? '・解くとレーティングが上がる' : '・練習 (レートは変わりません)'}</span></div>` +
       order.map((p) => problemCard(p, order.filter((x) => x.subj === p.subj).indexOf(p))).join('') +
       `<p class="note">選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。どの問題も間違えられるのは ${order[0] ? order[0].maxWrong - 1 : 2} 回まで (3 回目で終わり)。間違えるほどレートの上がり方が小さくなり、あきらめるか 3 回間違えると少し下がります。解いた問題には解法を書けます。</p>`);
@@ -93,7 +99,7 @@
     const view = { day: d.day, today: d.today, contest: g.contest, problems: g.problems, groups: d.groups };
     const tabs = `<div class="stabs">${d.groups.map((x) => { const c = x.contest; const st = c.live ? '<i class="on">時間中</i>' : c.joined ? `<i>${c.score} 点</i>` : d.today ? '<i>未参加</i>' : ''; return `<button type="button" data-tab="${esc(x.key)}" class="${x.key === g.key ? 'on' : ''}"><b>${esc(x.name)}</b>${st}</button>`; }).join('')}</div>`;
     const locked = g.problems.some((p) => p.locked);
-    app.innerHTML = meCard(d.me, d.today && d.nextAt) + tabs + contestCard(view) + (locked ? '' :
+    app.innerHTML = meCard(d.me, d.today && d.nextAt) + coinCard(d) + tabs + contestCard(view) + (locked ? '' :
       `<div class="dayhead"><b>${d.today ? '今日の' : fmtDay(d.day) + 'の'}${esc(g.name)}</b><span>${fmtDay(d.day)}・簡単 → 難問の 5 問${g.contest && g.contest.live ? '' : '・練習 (レートは変わりません)'}</span></div>` +
       g.problems.map((p, i) => problemCard(p, i)).join('') +
       `<p class="note">教科ごとに参加して、それぞれ ${g.contest ? g.contest.minutes : 60} 分。点数は 簡単 100・簡単め 200・普通 300・難しい 400・難問 500。選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。間違えられるのは 2 回まで (3 回目で終わり)。大学入試の過去問をもとに作り直した問題には「出典 (改題)」として大学と年度を書いています (問題文・数値は変えてあります。解説は ISE&S が作ったもので、大学が公表したものではありません)。</p>`);
@@ -108,7 +114,7 @@
       if (state.groups) { const g = state.groups.find((x) => x.problems.some((p) => p.pid === pid)); const i = g.problems.findIndex((p) => p.pid === pid); g.problems[i] = r.problem; if (r.contest) g.contest = r.contest; }
       else { const i = state.problems.findIndex((p) => p.pid === pid); state.problems[i] = r.problem; if (r.contest) state.contest = r.contest; }
       state.me = r.me;
-      if (r.correct) { if (r.pts) pop('+' + r.pts + ' 点'); else if (r.delta) pop(r.delta); toast(r.delta ? `正解！ レート ${r.delta > 0 ? '+' : ''}${r.delta}` : '正解！'); }
+      if (r.correct) { if (r.pts) pop('+' + r.pts + ' 点'); else if (r.delta) pop(r.delta); toast((r.delta ? `正解！ レート ${r.delta > 0 ? '+' : ''}${r.delta}` : '正解！') + (r.coins ? ` 🪙 +${r.coins}` : '')); if (r.coins && state && state.coins) { state.coins.today += r.coins; state.coins.have = r.coinsTotal ?? state.coins.have; } }
       else if (r.fail) { if (r.delta) pop(r.delta); toast(giveup ? '解説を見ます' : '不正解 — 答えを見ます'); }
       else { toast(`不正解 (のこり ${r.problem.maxWrong - r.wrong} 回)`); card && card.classList.remove('flash-ng'); card && void card.offsetWidth; card && card.classList.add('flash-ng'); }
       const y = window.scrollY; renderDay(state); window.scrollTo(0, y);
