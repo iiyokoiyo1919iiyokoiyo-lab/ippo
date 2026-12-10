@@ -1,5 +1,6 @@
 // 毎日難問「ISE&S」(public/games/mc/)
-//   ・毎日 0 時 (日本時間) に 数学 I・A 2 問・理科 2 問・英語 2 問 (問題は mc-problems.js。サーバーだけが持つ・答えはブラウザに送らない)
+//   ・毎日 0 時 (日本時間)。2026-12-11 から教科ごとのコンテスト (数学・理科・英語 それぞれ 5 問: 簡単・簡単め・普通・難しい・難問 = 100〜500 点・持ち時間 60 分)
+//     (12-10 は 数学 I・A 2 問・理科 2 問・英語 2 問の 1 つのコンテスト。問題は mc-problems.js。サーバーだけが持つ・答えはブラウザに送らない)
 //   ・その日のコンテストに「参加」すると 90 分 (0 時まで) の持ち時間。問題ごとに難易度から決めた点数・順位表 (点 → 時間 + 間違い 5 分)
 //   ・コンテスト中に解くとレーティングも動く (問題ごとの難易度レートとのイロレーティング)。間違えると増え方が減り、3 回間違えるかあきらめると少し下がる
 //   ・時間が終わった問題・前の日の問題は練習 (レートは変わらない)。解くかあきらめると解説と、みんなが書いた解法が見られる (解いた人は解法を書ける)
@@ -34,6 +35,12 @@ CREATE TABLE IF NOT EXISTS mc_solution_likes (
   solution_id INTEGER NOT NULL REFERENCES mc_solutions(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   PRIMARY KEY (solution_id, user_id)
 );`;
+const MIGRATION3 = `
+CREATE TABLE IF NOT EXISTS mc_subj_entries (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, subj TEXT NOT NULL,
+  joined_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, PRIMARY KEY (user_id, day, subj)
+);
+CREATE INDEX IF NOT EXISTS mc_subj_entries_day ON mc_subj_entries (day, subj);`;
 const CONTEST_MS = 90 * 60e3, PENALTY_MS = 5 * 60e3;
 // 点数: 難易度 1200 → 100 点・1600 → 300 点・2000 → 500 点 (50 点きざみ)
 const ptsOf = (d) => Math.max(100, Math.round((d - 1000) / 100) * 50);
@@ -65,8 +72,33 @@ const SCI_PAIRS = [['phys', 'chem'], ['chem', 'bio'], ['bio', 'phys']];
 const BY_ID = new Map([...MATH.map((p) => [p.id, { ...p, subj: 'math' }]), ...ENGLISH.map((p) => [p.id, { ...p, subj: 'english' }]),
   ...MATH_IA.map((p) => [p.id, { ...p, subj: 'math' }]), ...SCIENCE.map((p) => [p.id, { ...p, subj: p.s }])]);
 const at = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
+// ===== 2026-12-11 から: 教科ごとのコンテスト (数学・理科・英語 それぞれ 5 段階 × 1 問) =====
+const SWITCH2 = '2026-12-11';
+const GROUPS = [{ key: 'math', name: '数学' }, { key: 'science', name: '理科' }, { key: 'english', name: '英語' }];
+const GROUP_KEYS = GROUPS.map((g) => g.key);
+const LEVELS = ['簡単', '簡単め', '普通', '難しい', '難問'], LEVEL_PTS = [100, 200, 300, 400, 500];
+const SUBJ_MS = 60 * 60e3; // 教科ごとの持ち時間
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+// 難易度の順に 5 つに分け (簡単 → 難問)、それぞれを決まった並べかえで毎日 1 問ずつ出す
+function tiersOf(list) {
+  const s = list.slice().sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1)), out = [];
+  for (let k = 0; k < 5; k++) {
+    const part = s.slice(Math.round((k * s.length) / 5), Math.round(((k + 1) * s.length) / 5));
+    let st = Math.max(1, Math.round(part.length * 0.4)); while (gcd(st, part.length) !== 1) st++;
+    out.push(part.map((_, i) => part[(i * st) % part.length]));
+  }
+  return out;
+}
+const POOL = { math: tiersOf(MATH_IA), science: tiersOf(SCIENCE), english: tiersOf(ENGLISH) };
+const LEVEL_OF = new Map();
+for (const g of GROUP_KEYS) POOL[g].forEach((t, lv) => t.forEach((p) => LEVEL_OF.set(p.id, lv)));
+const isSubj = (day) => day >= SWITCH2;
+const groupSet = (day, g) => POOL[g].map((t) => at(t, dayIndex(day) - dayIndex(SWITCH2)).id);
+const groupOf = (pid) => { const s = BY_ID.get(pid).subj; return s === 'math' || s === 'english' ? s : 'science'; };
+const ptsFor = (day, pid) => (isSubj(day) ? LEVEL_PTS[LEVEL_OF.get(pid)] : ptsOf(BY_ID.get(pid).d));
 function setFor(day) {
   const i = dayIndex(day); if (i < 0) return [];
+  if (isSubj(day)) return GROUP_KEYS.flatMap((g) => groupSet(day, g));
   if (day < SWITCH) return [at(M1, i), at(M2, i), at(E1, i), at(E2, i)].map((p) => p.id);
   const j = dayIndex(day) - dayIndex(SWITCH);
   // 科目の組は 3 日で一巡。それぞれの科目は 3 日に 2 回出るので、出た回数で順に進める
@@ -82,6 +114,7 @@ module.exports = function install(app, ctx) {
   const { db, requireAuth } = ctx;
   db.migrate('2026-12-09-mc', MIGRATION);
   db.migrate('2026-12-10-mc-contest', MIGRATION2);
+  db.migrate('2026-12-11-mc-subject', MIGRATION3);
   const TESTERS = new Set(String(process.env.MC_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
   const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
   app.get('/api/mc-access', (req, res) => res.json({ ok: isTester(req.user) }));
@@ -97,43 +130,56 @@ module.exports = function install(app, ctx) {
   const meOut = (r) => ({ rating: r.rating, peak: r.peak, solved: r.solved, failed: r.failed, streak: r.streak, bestStreak: r.best_streak, rated: r.rated, title: titleOf(r.rating) });
 
   const qEntry = db.prepare('SELECT * FROM mc_entries WHERE user_id = ? AND day = ?');
+  const qEntry2 = db.prepare('SELECT * FROM mc_subj_entries WHERE user_id = ? AND day = ? AND subj = ?');
+  const entryOf = (uid, day, g) => (isSubj(day) ? qEntry2.get(uid, day, g) : qEntry.get(uid, day));
   const qSolCount = db.prepare('SELECT COUNT(*) AS c FROM mc_solutions WHERE pid = ?');
   const isContest = (day) => day >= SWITCH;
   const live = (e, now = Date.now()) => !!e && e.day === dayOf(now) && now < e.ends_at;
   function problemOut(pid, day, a, rated) {
     const p = BY_ID.get(pid), done = a && (a.solved || a.failed), st = qStats.get(day, pid);
-    const o = { pid, subj: p.subj, d: p.d, pts: ptsOf(p.d), text: p.t, choices: p.c || null, wrong: a ? a.wrong : 0, solved: !!(a && a.solved), failed: !!(a && a.failed), delta: a ? a.delta : 0,
+    const o = { pid, subj: p.subj, d: p.d, pts: ptsFor(day, pid), level: isSubj(day) ? LEVELS[LEVEL_OF.get(pid)] : null, ref: p.ref || null, text: p.t, choices: p.c || null, wrong: a ? a.wrong : 0, solved: !!(a && a.solved), failed: !!(a && a.failed), delta: a ? a.delta : 0,
       maxWrong: MAX_WRONG, rated, tried: st.tried || 0, solvers: st.solved || 0, sols: qSolCount.get(pid).c,
       inContest: !!(a && a.solved && a.rated) };
     if (done) { o.answer = p.a; o.explain = p.e; }
     return o;
   }
   // コンテストの順位表 (点の多い順 → 時間 (最後に解いた時刻 − 参加した時刻 + 間違い × 5 分) の短い順)
-  function standings(day) {
-    const ids = setFor(day);
-    const entries = db.prepare('SELECT e.*, u.username, u.display_name FROM mc_entries e JOIN users u ON u.id = e.user_id WHERE e.day = ?').all(day);
+  function standings(day, g) {
+    const ids = isSubj(day) ? groupSet(day, g) : setFor(day);
+    const entries = isSubj(day)
+      ? db.prepare('SELECT e.*, u.username, u.display_name FROM mc_subj_entries e JOIN users u ON u.id = e.user_id WHERE e.day = ? AND e.subj = ?').all(day, g)
+      : db.prepare('SELECT e.*, u.username, u.display_name FROM mc_entries e JOIN users u ON u.id = e.user_id WHERE e.day = ?').all(day);
     const atts = db.prepare('SELECT * FROM mc_attempts WHERE day = ? AND rated = 1').all(day);
     const by = new Map(entries.map((e) => [e.user_id, { e, cells: {}, score: 0, last: 0, pen: 0 }]));
     for (const a of atts) {
-      const r = by.get(a.user_id); if (!r || a.at < r.e.joined_at) continue; // 参加より前の記録 (コンテストになる前) は数えない
-      if (a.solved) { const pts = ptsOf(BY_ID.get(a.pid).d); r.score += pts; r.last = Math.max(r.last, a.at - r.e.joined_at); r.pen += a.wrong; r.cells[a.pid] = { s: 1, w: a.wrong, t: a.at - r.e.joined_at, pts }; }
+      const r = by.get(a.user_id); if (!r || a.at < r.e.joined_at || !ids.includes(a.pid)) continue; // 参加より前の記録 (コンテストになる前) は数えない
+      if (a.solved) { const pts = ptsFor(day, a.pid); r.score += pts; r.last = Math.max(r.last, a.at - r.e.joined_at); r.pen += a.wrong; r.cells[a.pid] = { s: 1, w: a.wrong, t: a.at - r.e.joined_at, pts }; }
       else r.cells[a.pid] = { s: 0, w: a.wrong, f: a.failed ? 1 : 0 };
     }
     const rows = [...by.values()].map((r) => ({ uid: r.e.user_id, name: String(r.e.display_name || r.e.username).slice(0, 20), score: r.score, time: r.score ? r.last + r.pen * PENALTY_MS : 0, wrong: r.pen, cells: ids.map((pid) => r.cells[pid] || null), running: Date.now() < r.e.ends_at }));
     rows.sort((a, b) => b.score - a.score || a.time - b.time || a.uid - b.uid);
     let place = 0, prev = null;
     rows.forEach((r, i) => { if (!prev || prev.score !== r.score || prev.time !== r.time) place = i + 1; r.place = place; prev = r; });
-    return { ids, rows, max: ids.reduce((s, pid) => s + ptsOf(BY_ID.get(pid).d), 0) };
+    return { ids, rows, max: ids.reduce((s, pid) => s + ptsFor(day, pid), 0) };
   }
-  function contestOut(uid, day) {
+  function contestOut(uid, day, g) {
     if (!isContest(day)) return null;
-    const e = qEntry.get(uid, day), st = standings(day), mine = st.rows.find((r) => r.uid === uid);
-    return { minutes: CONTEST_MS / 60e3, max: st.max, entrants: st.rows.length, joined: !!e, joinedAt: e ? e.joined_at : null, endsAt: e ? e.ends_at : null,
+    const e = entryOf(uid, day, g), st = standings(day, g), mine = st.rows.find((r) => r.uid === uid);
+    return { subj: isSubj(day) ? g : null, minutes: (isSubj(day) ? SUBJ_MS : CONTEST_MS) / 60e3, max: st.max, entrants: st.rows.length, joined: !!e, joinedAt: e ? e.joined_at : null, endsAt: e ? e.ends_at : null,
       live: live(e), score: mine ? mine.score : 0, time: mine ? mine.time : 0, place: mine && mine.score ? mine.place : null };
   }
   function dayOut(uid, day) {
-    const today = day === dayOf(), contest = contestOut(uid, day);
+    const today = day === dayOf();
     const rows = new Map(qAttDay.all(uid, day).map((a) => [a.pid, a]));
+    if (isSubj(day)) {
+      // 教科ごと: 参加するまで問題文を見せない (段階と点数だけ)
+      return { day, today, groups: GROUPS.map((g) => {
+        const contest = contestOut(uid, day, g.key), ids = groupSet(day, g.key);
+        if (today && !contest.joined) return { ...g, contest, problems: ids.map((pid) => ({ pid, subj: BY_ID.get(pid).subj, pts: ptsFor(day, pid), level: LEVELS[LEVEL_OF.get(pid)], locked: true })) };
+        return { ...g, contest, problems: ids.map((pid) => problemOut(pid, day, rows.get(pid), today && contest.live)) };
+      }) };
+    }
+    const contest = contestOut(uid, day);
     // 今日のコンテストは参加するまで問題文を見せない (科目と点数だけ)
     if (today && contest && !contest.joined) return { day, today, contest, problems: setFor(day).map((pid) => { const p = BY_ID.get(pid); return { pid, subj: p.subj, d: p.d, pts: ptsOf(p.d), locked: true }; }) };
     const rated = today && (!contest || contest.live);
@@ -162,16 +208,22 @@ module.exports = function install(app, ctx) {
   app.post('/api/mc/join', requireAuth, (req, res) => {
     const day = dayOf(), now = Date.now(), uid = req.user.id;
     if (!isContest(day)) return res.status(400).json({ error: '今日はコンテストがありません' });
-    const end = Math.min(now + CONTEST_MS, Date.parse(addDays(day, 1) + 'T00:00:00+09:00'));
+    const midnight = Date.parse(addDays(day, 1) + 'T00:00:00+09:00');
     me(uid);
-    db.prepare('INSERT OR IGNORE INTO mc_entries (user_id, day, joined_at, ends_at) VALUES (?, ?, ?, ?)').run(uid, day, now, end);
+    if (isSubj(day)) {
+      const g = String(req.body?.subj || '');
+      if (!GROUP_KEYS.includes(g)) return res.status(400).json({ error: '教科を選んでください' });
+      db.prepare('INSERT OR IGNORE INTO mc_subj_entries (user_id, day, subj, joined_at, ends_at) VALUES (?, ?, ?, ?, ?)').run(uid, day, g, now, Math.min(now + SUBJ_MS, midnight));
+    } else db.prepare('INSERT OR IGNORE INTO mc_entries (user_id, day, joined_at, ends_at) VALUES (?, ?, ?, ?)').run(uid, day, now, Math.min(now + CONTEST_MS, midnight));
     res.json({ ...dayOut(uid, day), me: meOut(qMe.get(uid)), nextAt: Date.parse(addDays(day, 1) + 'T00:00:00+09:00') });
   });
   app.get('/api/mc/standings/:day', requireAuth, (req, res) => {
     const day = String(req.params.day);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > dayOf() || !isContest(day)) return res.status(404).json({ error: 'その日のコンテストはありません' });
-    const st = standings(day);
-    res.json({ day, today: day === dayOf(), max: st.max, problems: st.ids.map((pid) => { const p = BY_ID.get(pid); return { pid, subj: p.subj, pts: ptsOf(p.d) }; }),
+    const g = isSubj(day) ? (GROUP_KEYS.includes(String(req.query.subj)) ? String(req.query.subj) : 'math') : null;
+    const st = standings(day, g);
+    res.json({ day, today: day === dayOf(), subj: g, groups: isSubj(day) ? GROUPS : null, max: st.max,
+      problems: st.ids.map((pid) => { const p = BY_ID.get(pid); return { pid, subj: p.subj, pts: ptsFor(day, pid), level: isSubj(day) ? LEVELS[LEVEL_OF.get(pid)] : null }; }),
       rows: st.rows.slice(0, 200).map((r) => ({ ...r, me: r.uid === req.user.id, uid: undefined })), me: st.rows.find((r) => r.uid === req.user.id) ? { ...st.rows.find((r) => r.uid === req.user.id), uid: undefined } : null });
   });
 
@@ -236,8 +288,9 @@ module.exports = function install(app, ctx) {
     const day = String(req.body?.day || dayOf()), pid = String(req.body?.pid || ''), giveup = !!req.body?.giveup;
     if (day > dayOf() || !setFor(day).includes(pid)) return res.status(400).json({ error: 'その問題はありません' });
     const p = BY_ID.get(pid), today = day === dayOf();
-    const entry = today && isContest(day) ? qEntry.get(uid, day) : null;
-    if (today && isContest(day) && !entry) return res.status(403).json({ error: 'コンテストに参加すると答えられます' });
+    const g = isSubj(day) ? groupOf(pid) : null;
+    const entry = today && isContest(day) ? entryOf(uid, day, g) : null;
+    if (today && isContest(day) && !entry) return res.status(403).json({ error: isSubj(day) ? 'この教科のコンテストに参加すると答えられます' : 'コンテストに参加すると答えられます' });
     const rated = today && (!isContest(day) || live(entry, now)); // コンテストの時間中だけレーティングと点数が動く
     let result = null;
     db.exec('BEGIN');
@@ -268,7 +321,7 @@ module.exports = function install(app, ctx) {
           .run(rating, rating, a.rated ? 1 : 0, correct ? 1 : 0, fail ? 1 : 0, streak, streak, last, now, uid);
       }
       db.exec('COMMIT');
-      result = { correct, wrong, fail, delta, pts: correct && a.rated && isContest(day) ? ptsOf(p.d) : 0, problem: problemOut(pid, day, qAtt.get(uid, day, pid), rated), me: meOut(qMe.get(uid)), contest: contestOut(uid, day) };
+      result = { correct, wrong, fail, delta, pts: correct && a.rated && isContest(day) ? ptsFor(day, pid) : 0, problem: problemOut(pid, day, qAtt.get(uid, day, pid), rated), me: meOut(qMe.get(uid)), contest: contestOut(uid, day, g), subj: g };
     } catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
     res.json(result);
   });
@@ -289,4 +342,4 @@ function titleOf(r) {
   if (r >= 1300) return { name: '初段', color: '#12a660' };
   return { name: '入門', color: '#7a869e' };
 }
-module.exports.setFor = setFor; module.exports.dayOf = dayOf; module.exports.ptsOf = ptsOf;
+module.exports.setFor = setFor; module.exports.groupSet = groupSet; module.exports.POOL = POOL; module.exports.dayOf = dayOf; module.exports.ptsOf = ptsOf;

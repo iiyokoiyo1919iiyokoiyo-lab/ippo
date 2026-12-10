@@ -17,6 +17,12 @@
   const fmtDay = (d) => { const [y, m, dd] = d.split('-'); return `${+m}月${+dd}日`; };
 
   let state = null, timer = null, ctimer = null;
+  // 教科ごとのコンテスト (2026-12-11 から): いま開いている教科のタブ
+  let tab = (() => { try { return localStorage.getItem('mc_tab') || 'math'; } catch { return 'math'; } })();
+  const setTab = (k) => { tab = k; try { localStorage.setItem('mc_tab', k); } catch {} };
+  const LV = { '簡単': 1, '簡単め': 2, '普通': 3, '難しい': 4, '難問': 5 };
+  const curGroup = (d) => d.groups && (d.groups.find((g) => g.key === tab) || d.groups[0]);
+  const allProblems = (d) => (d.groups ? d.groups.flatMap((g) => g.problems) : d.problems);
   const fmtT = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
   function meCard(me, nextAt) {
     return `<section class="card me"><div class="r"><small>レーティング</small>${me.rating}</div>
@@ -27,8 +33,9 @@
   function contestCard(d) {
     const c = d.contest; if (!c) return '';
     if (d.today && !c.joined) {
-      return `<section class="card lobby"><div class="lt"><span class="live-dot"></span>今日のコンテスト<small>${fmtDay(d.day)}・参加 ${c.entrants} 人</small></div>
-        <div class="plist">${d.problems.map((p, i) => `<div><span class="sj ${p.subj}">${SUBJ[p.subj]}</span><b>${p.pts}</b><small>点</small></div>`).join('')}</div>
+      const g = curGroup(d), probs = g ? g.problems : d.problems;
+      return `<section class="card lobby"><div class="lt"><span class="live-dot"></span>今日の${g ? esc(g.name) + 'コンテスト' : 'コンテスト'}<small>${fmtDay(d.day)}・参加 ${c.entrants} 人</small></div>
+        <div class="plist ${g ? 'five' : ''}">${probs.map((p) => `<div>${p.level ? `<span class="lv l${LV[p.level]}">${esc(p.level)}</span>` : `<span class="sj ${p.subj}">${SUBJ[p.subj]}</span>`}<b>${p.pts}</b><small>点</small></div>`).join('')}</div>
         <div class="lsum">満点 <b>${c.max}</b> 点・持ち時間 <b>${c.minutes}</b> 分 (0 時まで)</div>
         <button class="btn big" type="button" id="join">参加する</button>
         <p class="note">参加すると問題が出て、時計が動きはじめます。時間中に解くと点数が入り、レーティングも動きます。順位は 点の多い順 → 時間 (最後に解いた時刻 + 間違い 1 回につき 5 分) の短い順。</p></section>`;
@@ -36,15 +43,15 @@
     if (c.joined && c.live) {
       return `<section class="card cbar live"><div><small>のこり時間</small><b id="cleft">${fmtT(c.endsAt - Date.now())}</b></div>
         <div><small>得点</small><b>${c.score}<i> / ${c.max}</i></b></div><div><small>順位</small><b>${c.place ? c.place + '<i> / ' + c.entrants + '</i>' : '−'}</b></div>
-        <button class="btn ghost" type="button" data-st="${esc(d.day)}">順位表</button></section>`;
+        <button class="btn ghost" type="button" data-st="${esc(d.day)}" data-sg="${esc(c.subj || '')}">順位表</button></section>`;
     }
     if (c.joined) {
       return `<section class="card cbar"><div><small>コンテスト終了</small><b>${c.score}<i> / ${c.max} 点</i></b></div>
         <div><small>順位</small><b>${c.place ? c.place + '<i> / ' + c.entrants + '</i>' : '−'}</b></div><div><small>時間</small><b>${c.score ? fmtT(c.time) : '−'}</b></div>
-        <button class="btn ghost" type="button" data-st="${esc(d.day)}">順位表</button></section>`;
+        <button class="btn ghost" type="button" data-st="${esc(d.day)}" data-sg="${esc(c.subj || '')}">順位表</button></section>`;
     }
     return `<section class="card cbar"><div><small>この日のコンテスト</small><b>${c.entrants}<i> 人が参加</i></b></div><div></div><div></div>
-      <button class="btn ghost" type="button" data-st="${esc(d.day)}">順位表</button></section>`;
+      <button class="btn ghost" type="button" data-st="${esc(d.day)}" data-sg="${esc(c.subj || '')}">順位表</button></section>`;
   }
   function problemCard(p, i) {
     const done = p.solved || p.failed, lives = Array.from({ length: p.maxWrong }, (_, k) => `<i class="${k < p.wrong ? 'x' : ''}"></i>`).join('');
@@ -61,12 +68,14 @@
         答え: <span class="a">${esc(ansText)}</span><br>${esc(p.explain)}</div>
         <button class="btn ghost solbtn" type="button" data-sol="${esc(p.pid)}">✍️ みんなの解法 (${p.sols})${p.solved ? '・書く' : ''}</button><div class="sols" id="sol-${esc(p.pid)}" hidden></div>`;
     }
-    return `<section class="card pb" id="p-${esc(p.pid)}"><div class="tag"><span class="sj ${p.subj}">${SUBJ[p.subj]} ${i + 1}</span><span class="ptb">${p.pts} 点</span><span class="df">難易度 <b>${p.d}</b></span>
+    const head = p.level ? `<span class="lv l${LV[p.level]}">${esc(p.level)}</span>${p.subj !== 'math' && p.subj !== 'english' ? `<span class="sj ${p.subj}">${SUBJ[p.subj]}</span>` : ''}` : `<span class="sj ${p.subj}">${SUBJ[p.subj]} ${i + 1}</span>`;
+    return `<section class="card pb" id="p-${esc(p.pid)}"><div class="tag">${head}<span class="ptb">${p.pts} 点</span><span class="df">難易度 <b>${p.d}</b></span>
       <span class="st">${p.rated ? `正解 ${p.solvers} / 挑戦 ${p.tried}` : '練習'}</span></div>
-      <div class="q">${esc(p.text)}</div>${body}</section>`;
+      ${p.ref ? `<div class="ref">参考: ${esc(p.ref)}</div>` : ''}<div class="q">${esc(p.text)}</div>${body}</section>`;
   }
   function renderDay(d) {
     state = d;
+    if (d.groups) return renderGroups(d);
     const order = d.problems.slice();
     const subjLine = [...new Set(order.map((p) => SUBJ[p.subj]))].map((n) => `${n} ${order.filter((p) => SUBJ[p.subj] === n).length}`).join('・');
     const locked = order.some((p) => p.locked);
@@ -78,11 +87,27 @@
     if (d.today && d.nextAt) { const tick = () => { const el = $('#cd'); if (!el) return clearInterval(timer); const s = Math.max(0, Math.floor((d.nextAt - Date.now()) / 1000)); el.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':'); if (s <= 0) { clearInterval(timer); load(); } }; tick(); timer = setInterval(tick, 1000); }
     if (d.contest && d.contest.live) { ctimer = setInterval(() => { const el = $('#cleft'); if (!el) return clearInterval(ctimer); const left = d.contest.endsAt - Date.now(); el.textContent = fmtT(left); el.classList.toggle('hurry', left < 5 * 60e3); if (left <= 0) { clearInterval(ctimer); toast('コンテスト終了！'); load(); } }, 500); }
   }
+  // 教科ごとのコンテスト: 上に教科のタブ → その教科の参加・帯 → 5 問
+  function renderGroups(d) {
+    const g = curGroup(d); setTab(g.key);
+    const view = { day: d.day, today: d.today, contest: g.contest, problems: g.problems, groups: d.groups };
+    const tabs = `<div class="stabs">${d.groups.map((x) => { const c = x.contest; const st = c.live ? '<i class="on">時間中</i>' : c.joined ? `<i>${c.score} 点</i>` : d.today ? '<i>未参加</i>' : ''; return `<button type="button" data-tab="${esc(x.key)}" class="${x.key === g.key ? 'on' : ''}"><b>${esc(x.name)}</b>${st}</button>`; }).join('')}</div>`;
+    const locked = g.problems.some((p) => p.locked);
+    app.innerHTML = meCard(d.me, d.today && d.nextAt) + tabs + contestCard(view) + (locked ? '' :
+      `<div class="dayhead"><b>${d.today ? '今日の' : fmtDay(d.day) + 'の'}${esc(g.name)}</b><span>${fmtDay(d.day)}・簡単 → 難問の 5 問${g.contest && g.contest.live ? '' : '・練習 (レートは変わりません)'}</span></div>` +
+      g.problems.map((p, i) => problemCard(p, i)).join('') +
+      `<p class="note">教科ごとに参加して、それぞれ ${g.contest ? g.contest.minutes : 60} 分。点数は 簡単 100・簡単め 200・普通 300・難しい 400・難問 500。選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。間違えられるのは 2 回まで (3 回目で終わり)。大学入試をアレンジした問題には「参考」の大学と年度を書いています。</p>`);
+    clearInterval(timer); clearInterval(ctimer);
+    if (d.today && d.nextAt) { const tick = () => { const el = $('#cd'); if (!el) return clearInterval(timer); const s = Math.max(0, Math.floor((d.nextAt - Date.now()) / 1000)); el.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':'); if (s <= 0) { clearInterval(timer); load(); } }; tick(); timer = setInterval(tick, 1000); }
+    if (g.contest && g.contest.live) { ctimer = setInterval(() => { const el = $('#cleft'); if (!el) return clearInterval(ctimer); const left = g.contest.endsAt - Date.now(); el.textContent = fmtT(left); el.classList.toggle('hurry', left < 5 * 60e3); if (left <= 0) { clearInterval(ctimer); toast(g.name + 'のコンテスト終了！'); load(); } }, 500); }
+  }
   async function submit(pid, answer, giveup) {
     try {
       const r = await api('/answer', { day: state.day, pid, answer, giveup });
       const card = $('#p-' + CSS.escape(pid));
-      const i = state.problems.findIndex((p) => p.pid === pid); state.problems[i] = r.problem; state.me = r.me; if (r.contest) state.contest = r.contest;
+      if (state.groups) { const g = state.groups.find((x) => x.problems.some((p) => p.pid === pid)); const i = g.problems.findIndex((p) => p.pid === pid); g.problems[i] = r.problem; if (r.contest) g.contest = r.contest; }
+      else { const i = state.problems.findIndex((p) => p.pid === pid); state.problems[i] = r.problem; if (r.contest) state.contest = r.contest; }
+      state.me = r.me;
       if (r.correct) { if (r.pts) pop('+' + r.pts + ' 点'); else if (r.delta) pop(r.delta); toast(r.delta ? `正解！ レート ${r.delta > 0 ? '+' : ''}${r.delta}` : '正解！'); }
       else if (r.fail) { if (r.delta) pop(r.delta); toast(giveup ? '解説を見ます' : '不正解 — 答えを見ます'); }
       else { toast(`不正解 (のこり ${r.problem.maxWrong - r.wrong} 回)`); card && card.classList.remove('flash-ng'); card && void card.offsetWidth; card && card.classList.add('flash-ng'); }
@@ -115,7 +140,7 @@
     if (sf) {
       e.preventDefault(); const ta = sf.querySelector('textarea'), btn = sf.querySelector('button');
       btn.disabled = true;
-      try { await api('/solutions', { pid: sf.dataset.pid, body: ta.value }); toast('解法を投稿しました'); const p = state.problems.find((x) => x.pid === sf.dataset.pid); await openSols(sf.dataset.pid, true); if (p) { const n = $('#sol-' + CSS.escape(p.pid)).querySelectorAll('.sol').length; p.sols = n; const b = $(`[data-sol="${CSS.escape(p.pid)}"]`); if (b) b.textContent = `✍️ みんなの解法 (${n})・書く`; } }
+      try { await api('/solutions', { pid: sf.dataset.pid, body: ta.value }); toast('解法を投稿しました'); const p = allProblems(state).find((x) => x.pid === sf.dataset.pid); await openSols(sf.dataset.pid, true); if (p) { const n = $('#sol-' + CSS.escape(p.pid)).querySelectorAll('.sol').length; p.sols = n; const b = $(`[data-sol="${CSS.escape(p.pid)}"]`); if (b) b.textContent = `✍️ みんなの解法 (${n})・書く`; } }
       catch (er) { toast(er.message); } finally { btn.disabled = false; }
       return;
     }
@@ -123,21 +148,27 @@
   });
   app.addEventListener('click', async (e) => {
     const c = e.target.closest('.choices[data-pid] button[data-k]'); if (c) return submit(c.parentNode.dataset.pid, Number(c.dataset.k));
-    const g = e.target.closest('[data-give]'); if (g) { if (confirm(state.contest && state.contest.live ? 'あきらめますか？ (この問題の点数はもらえず、レーティングが少し下がります)' : state.today && !state.contest ? 'あきらめますか？ (レーティングが少し下がります)' : '答えと解説を見ますか？')) submit(g.dataset.give, null, true); return; }
-    if (e.target.closest('#join')) { try { const r = await api('/join', {}); toast('スタート！ がんばって'); renderDay(r); window.scrollTo(0, 0); } catch (er) { toast(er.message); } return; }
-    const st = e.target.closest('[data-st]'); if (st) { location.hash = 'standings/' + st.dataset.st; return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { setTab(tb.dataset.tab); renderDay(state); return; }
+    const g = e.target.closest('[data-give]'); const gc = state && state.groups ? (state.groups.find((x) => x.problems.some((p) => g && p.pid === g.dataset.give)) || {}).contest : state && state.contest;
+    if (g) { if (confirm(gc && gc.live ? 'あきらめますか？ (この問題の点数はもらえず、レーティングが少し下がります)' : state.today && !gc ? 'あきらめますか？ (レーティングが少し下がります)' : '答えと解説を見ますか？')) submit(g.dataset.give, null, true); return; }
+    if (e.target.closest('#join')) { try { const r = await api('/join', { subj: tab }); toast('スタート！ がんばって'); renderDay(r); window.scrollTo(0, 0); } catch (er) { toast(er.message); } return; }
+    const st = e.target.closest('[data-st]'); if (st) { location.hash = 'standings/' + st.dataset.st + (st.dataset.sg ? '/' + st.dataset.sg : ''); return; }
     const so = e.target.closest('[data-sol]'); if (so) return openSols(so.dataset.sol);
     const lk = e.target.closest('[data-like]'); if (lk) { try { const r = await api('/solutions/' + lk.dataset.like + '/like', {}); lk.classList.toggle('on', r.liked); lk.querySelector('span').textContent = r.likes; } catch (er) { toast(er.message); } return; }
     const dl = e.target.closest('[data-del]'); if (dl) { if (!confirm('この解法を消しますか？')) return; try { await api('/solutions/' + dl.dataset.del + '/delete', {}); toast('消しました'); const box = dl.closest('.sols'); openSols(box.id.slice(4), true); } catch (er) { toast(er.message); } return; }
+    const sx = e.target.closest('[data-sttab]'); if (sx) { const day = (location.hash.split('/')[1]) || ''; location.hash = 'standings/' + day + '/' + sx.dataset.sttab; return; }
     const d = e.target.closest('[data-day]'); if (d) location.hash = 'day/' + d.dataset.day;
   });
-  async function viewStandings(day) {
+  async function viewStandings(day, subj) {
     app.innerHTML = '<p class="empty">読みこみ中…</p>';
     if (!day) { const t = await api('/today'); day = t.day; }
-    const d = await api('/standings/' + encodeURIComponent(day));
+    const d = await api('/standings/' + encodeURIComponent(day) + '?subj=' + encodeURIComponent(subj || tab));
+    if (d.subj) setTab(d.subj);
+    const gname = d.groups ? (d.groups.find((x) => x.key === d.subj) || {}).name : '';
     const cell = (c, p) => !c ? '<td class="c"></td>' : c.s ? `<td class="c ok"><b>${c.pts}</b><small>${fmtT(c.t)}${c.w ? `<i>(${c.w})</i>` : ''}</small></td>` : `<td class="c ng">${c.f ? '×' : ''}${c.w ? `<small>(${c.w})</small>` : ''}</td>`;
-    app.innerHTML = `<div class="dayhead"><b>${d.today ? '今日' : fmtDay(d.day)}の順位表</b><span>${d.rows.length} 人・満点 ${d.max} 点${d.me ? `・あなたは ${d.me.score ? d.me.place + ' 位' : 'まだ 0 点'}` : ''}</span></div>
-      <div class="stwrap"><table class="stand"><thead><tr><th>順位</th><th class="nm">名前</th><th>得点</th>${d.problems.map((p, i) => `<th><span class="sj ${p.subj}">${SUBJ[p.subj].slice(0, 2)}</span><small>${p.pts}</small></th>`).join('')}</tr></thead>
+    app.innerHTML = (d.groups ? `<div class="stabs">${d.groups.map((x) => `<button type="button" data-sttab="${esc(x.key)}" class="${x.key === d.subj ? 'on' : ''}"><b>${esc(x.name)}</b></button>`).join('')}</div>` : '') +
+      `<div class="dayhead"><b>${d.today ? '今日' : fmtDay(d.day)}の${gname ? esc(gname) : ''}順位表</b><span>${d.rows.length} 人・満点 ${d.max} 点${d.me ? `・あなたは ${d.me.score ? d.me.place + ' 位' : 'まだ 0 点'}` : ''}</span></div>
+      <div class="stwrap"><table class="stand"><thead><tr><th>順位</th><th class="nm">名前</th><th>得点</th>${d.problems.map((p, i) => `<th>${p.level ? `<span class="lv l${LV[p.level]}">${esc(p.level)}</span>` : `<span class="sj ${p.subj}">${SUBJ[p.subj].slice(0, 2)}</span>`}<small>${p.pts}</small></th>`).join('')}</tr></thead>
       <tbody>${d.rows.map((r) => `<tr class="${r.me ? 'mine' : ''}"><td class="pl ${r.score ? "p" + r.place : ""}">${r.score ? r.place : '−'}</td><td class="nm">${esc(r.name)}${r.running ? ' <span class="live-dot"></span>' : ''}</td><td class="sc"><b>${r.score}</b><small>${r.score ? fmtT(r.time) : ''}</small></td>${r.cells.map(cell).join('')}</tr>`).join('') || `<tr><td colspan="${3 + d.problems.length}" class="empty">まだだれも参加していません</td></tr>`}</tbody></table></div>
       <p class="note">得点の下は時間 (参加してから最後に解くまで + 間違い 1 回につき 5 分)。( ) は間違えた回数。● は時間中の人。</p>`;
   }
@@ -158,7 +189,7 @@
     try {
       if (h === 'archive') return await viewArchive();
       if (h === 'ranking') return await viewRanking();
-      if (h.startsWith('standings')) return await viewStandings(h.split('/')[1]);
+      if (h.startsWith('standings')) return await viewStandings(h.split('/')[1], h.split('/')[2]);
       app.innerHTML = '<p class="empty">読みこみ中…</p>';
       const d = h.startsWith('day/') ? await api('/day/' + encodeURIComponent(h.slice(4))) : await api('/today');
       renderDay(d);

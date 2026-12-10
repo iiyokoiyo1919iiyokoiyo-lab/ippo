@@ -157,3 +157,20 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(30px + env(safe-area-i
 .stand tr.mine .c.ok{background:#dff3e9}
 
 @media (max-width:400px){.brand b{font-size:13px}.brand small{display:none}nav{gap:0}nav button{padding:6px 7px;font-size:11px}.cbar{gap:9px;padding:10px 12px}.cbar b{font-size:16px}.cbar .btn{padding:8px 9px;font-size:11px}}
+
+/* 教科ごとのコンテスト (2026-12-11 から) */
+.stabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.stabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);font:inherit;cursor:pointer}
+.stabs button b{font-size:15px}
+.stabs button i{font-style:normal;font-size:10px;color:var(--mu);font-weight:700}
+.stabs button i.on{color:#e5484d}
+.stabs button.on{border-color:var(--blue);background:#eef4ff;box-shadow:0 0 0 1px var(--blue) inset}
+.plist.five{grid-template-columns:repeat(5,1fr)}
+.plist.five div{padding:8px 2px}
+.plist.five b{font-size:16px}
+.lv{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:900;white-space:nowrap}
+.lv.l1{background:#e6f7ee;color:#12a660}.lv.l2{background:#e8f3ff;color:#2f7cf6}.lv.l3{background:#fff4dc;color:#b88400}
+.lv.l4{background:#ffece0;color:#e0661b}.lv.l5{background:#ffe6ea;color:#d6264a}
+.plist.five .lv{padding:2px 5px;font-size:10px}
+.stand th .lv{padding:1px 4px;font-size:9px}
+.pb .ref{display:inline-block;margin:-2px 0 8px;padding:2px 8px;border-radius:6px;background:#f2f4f8;color:#556;font-size:11px;font-weight:700}
