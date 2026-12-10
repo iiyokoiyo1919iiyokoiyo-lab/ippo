@@ -250,6 +250,13 @@
 - バックグラウンド: 着信は Web プッシュ (`push.js`・表 `push_subs`・鍵は環境変数 `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` か表 `push_vapid`) でアプリを閉じていても届く (サービスワーカー `public/sw.js`)。通話ボタン・応答ボタンを押したときに通知の許可を聞く。iPhone は「ホーム画面に追加」した IppO だけ。/rt が切れても通話はずっと残し (時間の制限なし)、つながり直したら `call-resume`。開き直して通話がなければ `call-leave`、相手との直接のつながりが切れたら残った人が `call-gone` を送って抜けたことにする。ロック画面に通話中を出す (Media Session)
 - 中継サーバー (TURN) は環境変数 `TURN_URL`・`TURN_USER`・`TURN_PASS` (なければ STUN だけ。回線によってはつながらない)。マイクは Permissions-Policy で IppO 自身にだけ許可 (`microphone=(self)`)
 
+## 球児ロード (kyuji.js・public/games/kyuji/)
+- 1 年に 1 回スロットをまわして小 1 から高 3 (+ 大学 4 年) までの野球人生を作るミニゲーム (野球人生スロットのようなゲームを、名前・文章・計算すべてオリジナルで作った)。ログインしている人ならだれでも。IppO の中の iframe (`#/kyuji` → `/games/kyuji/`・postMessage の source は `ippo-ky`)
+- 計算は `public/games/kyuji/ky-core.js` (UMD・ブラウザで動く・同学年 `COHORT` 42000 人): 色 (白青緑赤金虹 `TIERS`)・素質の設定 1〜6 (`SETTINGS`・なる割合と金/虹の出やすさ)・成長の型 (早熟/ふつう/晩成 `TYPES`)・進路 (`PATHS`: 小 6 と中 3 の後に上位なら強豪から誘い `offer`)・成長期 RUSH (`RUSH`・虹で入り 60% で続く)・けが (`INJURY`)・高 3 夏 (`summer`・役割 `roleOf`)・ドラフト (`draft`: 高校・大学。総合と運で順位と育成)・順位は 12000 人の人生を作った分布 (`cohort`) から
+- 確率を変えたら `node tools/kyuji_sim.js` で確かめる (いま: プロ 約 0.34% = 約 300 人に 1 人・甲子園ベンチ入り 約 1.9%)。画面の「確率」も同じ計算をその場で回す
+- 画面 `ky.js` (タイトル・スロット (金/虹のカットイン・RUSH)・分かれ道・高 3 夏・ドラフト・結果のカード (選手の絵は `BBIllust`)・画像保存・確率・履歴・IppO ランキング)。とちゅうの人生と記録は localStorage (`ky_life`・`ky_stats`)
+- サーバーは記録だけ: 表 `ky_players` (マイグレーション `2026-12-10-kyuji`)・`POST /api/ky/result` (いちばんよい順位を残す・値の範囲と称号を確かめる・15 秒に 1 回)・`GET /api/ky/ranking`。コインなどの報酬はなし (結果はブラウザで決まるため)
+
 ## そのほか
 - IppO を開いたときのカットイン: `public/index.html` の `#intro` (ロゴ・IppO の文字・帯) を `style.css` の CSS だけで動かす (約 1.75 秒で上へ抜ける・JS なしでも消える)。タップかキーで飛ばせる・`app.js` の `introSkip` が終わったら要素を消す。動きを減らす設定 (`prefers-reduced-motion`) では短いフェードだけ
 - 本番は Dockerfile でイメージを作る (`COPY *.js`・`public/`・`quiz-data/` だけが入る)。**サーバーが読む新しいフォルダを足したら Dockerfile にも COPY を足す** (2026-12-02 に quiz-data/ が入っておらず、起動できずに IppO 全体が開かなくなった)
