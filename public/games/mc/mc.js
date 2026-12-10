@@ -71,7 +71,7 @@
     const head = p.level ? `<span class="lv l${LV[p.level]}">${esc(p.level)}</span>${p.subj !== 'math' && p.subj !== 'english' ? `<span class="sj ${p.subj}">${SUBJ[p.subj]}</span>` : ''}` : `<span class="sj ${p.subj}">${SUBJ[p.subj]} ${i + 1}</span>`;
     return `<section class="card pb" id="p-${esc(p.pid)}"><div class="tag">${head}<span class="ptb">${p.pts} 点</span><span class="df">難易度 <b>${p.d}</b></span>
       <span class="st">${p.rated ? `正解 ${p.solvers} / 挑戦 ${p.tried}` : '練習'}</span></div>
-      ${p.ref ? `<div class="ref">参考: ${esc(p.ref)}</div>` : ''}<div class="q">${esc(p.text)}</div>${body}</section>`;
+      ${p.ref ? `<div class="ref">出典: ${esc(p.ref)} (改題)</div>` : ''}<div class="q">${esc(p.text)}</div>${body}</section>`;
   }
   function renderDay(d) {
     state = d;
@@ -96,7 +96,7 @@
     app.innerHTML = meCard(d.me, d.today && d.nextAt) + tabs + contestCard(view) + (locked ? '' :
       `<div class="dayhead"><b>${d.today ? '今日の' : fmtDay(d.day) + 'の'}${esc(g.name)}</b><span>${fmtDay(d.day)}・簡単 → 難問の 5 問${g.contest && g.contest.live ? '' : '・練習 (レートは変わりません)'}</span></div>` +
       g.problems.map((p, i) => problemCard(p, i)).join('') +
-      `<p class="note">教科ごとに参加して、それぞれ ${g.contest ? g.contest.minutes : 60} 分。点数は 簡単 100・簡単め 200・普通 300・難しい 400・難問 500。選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。間違えられるのは 2 回まで (3 回目で終わり)。大学入試をアレンジした問題には「参考」の大学と年度を書いています。</p>`);
+      `<p class="note">教科ごとに参加して、それぞれ ${g.contest ? g.contest.minutes : 60} 分。点数は 簡単 100・簡単め 200・普通 300・難しい 400・難問 500。選択肢のない問題は整数で答えます (確率は既約分数 m/n の m + n)。間違えられるのは 2 回まで (3 回目で終わり)。大学入試の過去問をもとに作り直した問題には「出典 (改題)」として大学と年度を書いています (問題文・数値は変えてあります。解説は ISE&S が作ったもので、大学が公表したものではありません)。</p>`);
     clearInterval(timer); clearInterval(ctimer);
     if (d.today && d.nextAt) { const tick = () => { const el = $('#cd'); if (!el) return clearInterval(timer); const s = Math.max(0, Math.floor((d.nextAt - Date.now()) / 1000)); el.textContent = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':'); if (s <= 0) { clearInterval(timer); load(); } }; tick(); timer = setInterval(tick, 1000); }
     if (g.contest && g.contest.live) { ctimer = setInterval(() => { const el = $('#cleft'); if (!el) return clearInterval(ctimer); const left = g.contest.endsAt - Date.now(); el.textContent = fmtT(left); el.classList.toggle('hurry', left < 5 * 60e3); if (left <= 0) { clearInterval(ctimer); toast(g.name + 'のコンテスト終了！'); load(); } }, 500); }
