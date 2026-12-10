@@ -151,6 +151,9 @@ def ip(n): return n>1 and all(n%d for d in range(2,isqrt(n)+1))
 A['a32']=[p**q+q**p for p in range(2,60) for q in range(p+1,60) if ip(p) and ip(q) and ip(p**q+q**p)][0]
 A['a33']=mn(Fr(sum(1 for t in itertools.product(range(1,7),repeat=4) if math.prod(t)%12==0),6**4))
 A['a34']=sum(1 for x in range(-60,61) for y in range(-10,11) if x*x-6*x*y+13*y*y<=100)
+from itertools import product as _pr
+from fractions import Fraction as _F
+_f=_F(sum(1 for w in _pr('12',repeat=10) if int(''.join(w))%6==0),2**10); A['a35']=_f.numerator+_f.denominator
 P=json.loads(subprocess.check_output(['node','-e',"const M=require('./mc-problems.js');console.log(JSON.stringify([...M.MATH,...M.MATH_IA].map(p=>[p.id,p.a])))"]))
 bad=[(i,a,A.get(i)) for i,a in P if A.get(i)!=a]
 print('checked',len(P),'mismatch',bad); sys.exit(1 if bad else 0)
