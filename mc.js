@@ -6,6 +6,7 @@
 //   ・時間が終わった問題・前の日の問題は練習 (レートは変わらない)。解くかあきらめると解説と、みんなが書いた解法が見られる (解いた人は解法を書ける)
 //   ・いまはテスターだけ (環境変数 MC_TESTERS・未設定なら RCN413・`*` で全員)
 const { MATH, ENGLISH, MATH_IA, SCIENCE } = require('./mc-problems');
+const { DAILY } = require('./mc-daily'); // 日付ごとの問題 (その日はみんな同じ問題・くり返しなし)
 
 const MIGRATION = `
 CREATE TABLE IF NOT EXISTS mc_players (
@@ -92,8 +93,16 @@ function tiersOf(list) {
 const POOL = { math: tiersOf(MATH_IA), science: tiersOf(SCIENCE), english: tiersOf(ENGLISH) };
 const LEVEL_OF = new Map();
 for (const g of GROUP_KEYS) POOL[g].forEach((t, lv) => t.forEach((p) => LEVEL_OF.set(p.id, lv)));
+// 日付ごとの問題を足す (段階は並び順・難易度 d は書かなければ段階から)
+const LEVEL_D = [1200, 1400, 1600, 1800, 2000];
+for (const [day, S] of Object.entries(DAILY)) for (const g of GROUP_KEYS) (S[g] || []).forEach((p, lv) => {
+  if (BY_ID.has(p.id)) throw new Error('mc-daily: id が重複 ' + p.id);
+  BY_ID.set(p.id, { ...p, d: p.d || LEVEL_D[lv], subj: g === 'science' ? p.s : g, day });
+  LEVEL_OF.set(p.id, lv);
+});
 const isSubj = (day) => day >= SWITCH2;
-const groupSet = (day, g) => POOL[g].map((t) => at(t, dayIndex(day) - dayIndex(SWITCH2)).id);
+// その日の問題: mc-daily.js にあればそれ、なければ予備 (mc-problems.js の問題を段階ごとに順に)
+const groupSet = (day, g) => (DAILY[day] && DAILY[day][g] && DAILY[day][g].length === 5 ? DAILY[day][g].map((p) => p.id) : POOL[g].map((t) => at(t, dayIndex(day) - dayIndex(SWITCH2)).id));
 const groupOf = (pid) => { const s = BY_ID.get(pid).subj; return s === 'math' || s === 'english' ? s : 'science'; };
 const ptsFor = (day, pid) => (isSubj(day) ? LEVEL_PTS[LEVEL_OF.get(pid)] : ptsOf(BY_ID.get(pid).d));
 function setFor(day) {
