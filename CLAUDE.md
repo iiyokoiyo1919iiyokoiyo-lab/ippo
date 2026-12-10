@@ -44,6 +44,16 @@
 - お試しバトル (`#/games/cards/trial`・ぶんバトのホームの「🧪 お試しバトル」): `cards.js` の `TRIALS` に `{ id, until, mates, level }` を足すと、登場前でもそのキャラ + mates の Lv18 デッキで、先を読む CPU (ランダムな SSR・MR 3 体) と戦える (mode `trial`。報酬・レート・記録 (`card_battles`) なし)。`users` を書くとその人だけ (ボタン・API・対戦とも)。いまは 2048年のユミコを RCN413 だけ (11/30 14:59 まで)
 - サイドストーリー: 限定キャラ (祭の限定) と MR に 1 人 3 話 (話が多いときは `unlock` で条件を足す。2048年のユミコは 4 話: 持つ・Lv10・Lv15・Lv20 か昇格) (`card-stories.js` の `STORIES`)。第 1 話はカードを持っていると、第 2 話は Lv10、最終話は Lv20 か昇格 (UR / LR) で読める (`UNLOCK`)。読めない話の本文はサーバーが送らない (`GET /api/cards/stories`)。`warn` を書くと、一覧と本文の上に「⚠️」の注意が出る (ユミコは利用者が書いた話・残酷な描写があります)。画面は `#/games/cards/stories` (ぶんバトのホームのバナーから)。**新しい限定キャラ・MR を足したら、ストーリーも 3 話足す**
 
+## ぶんバト Ver.2.0 (2026-12-10・cards-v2.js)
+- 新しいしくみはまとめて `cards-v2.js` (`V2.install` を cards.js から呼ぶ。表 `card_tower`・`card_missions`・`card_shop`・`card_decks`、列 `card_players.medals`/`best_rating`・`card_battles.info` はマイグレーション `2026-12-10-card-v2`)
+- 🗼 ぶんぼう塔 (`#/games/cards/tower`・mode `tower`): 全 60 階・毎月 1 日にリセット (season = 日本時間の YYYY-MM)。同じ月・同じ階の敵はだれでも同じ (種 = 月 + 階)。敵のレベル `towerLevel`・倍率 `towerBoost`・15 階から先を読む CPU。10 階ごとのボス `TOWER_BOSSES` (ボスごとの boost)。はじめてクリアした階だけ報酬 `towerReward` (コイン・メダル・レベルアップ書・60 階で称号「🗼塔の覇者 YYYY年M月」)。挑戦は無料・回数制限なし。ランキング (高い階 → 早く着いた順)
+- 📋 ミッション (`#/games/cards/missions`): デイリー `DAILY` (+ 全部達成 `DAILY_ALL`)・ウィークリー `WEEKLY`・実績 `ACHIEVEMENTS` (ほかの記録から数える)。対戦は 3 ターン以上か勝ちで数える (お試しはのぞく)。`onBattleEnd`・`onGacha` で進む
+- 🏅 メダル交換所 (`#/games/cards/shop`・`SHOP`): レベルアップ書・コイン・恒常 SSR をえらぶ・終わったクエストの MR をえらぶ・称号。回数は月ごと (称号は 1 回だけ)。トランザクションで二重に買えない
+- 🗂️ デッキ 3 枠 (`PUT /api/cards/decks/:slot`・`POST .../use`)・🎖️ ランク帯 `TIERS` (ブロンズ〜レジェンド。レートで決まる・ランキングと対戦の名前の横)・📜 対戦履歴 (`GET /api/cards/history`・Ver.2.0 からの対戦)・💬 スタンプ (`STAMPS` の決まった言葉だけ・人どうしの対戦だけ・2.5 秒に 1 回)
+- 新シリーズ「学園の七不思議」(12/11 8:00・`BULK_RELEASES` の `gakuen-2026-12`・SSR 4 体は 12/14 8:00 まで確率 3 倍): SR 合わせ鏡のコンパクト (`mirror`: そのターンのふつうのこうげきを映し返す・つらぬく/無属性/控え/毒は返せない)・SR ゴースト消しゴム (パッシブ「おばけ」`haunt`: 倒した相手に呪い)・SSR 呪いのノート (`curse`: 呪い = 3 ターン目の終わりに最大 HP の 40% `DOOM_RATE`)・SSR 午前0時のチャイム (`chime`: 相手全員のわざの待ち時間 +2)・SSR 十三階段の定規 (`stairs`: 使うたびに威力 1.3 → 2.5 倍)・SSR 肖像画の絵筆 (`glare`: 防御を半分 + 1.1 倍)
+- 高難易度クエスト「真夜中の学園」(`yomi-2026`・12/11 8:00〜12/15 8:00・背景 `gakuen`・boost 1.401 = tune_oni で勝率 26.6%): 報酬の MR 七不思議の主 ヨミ (わざ「七番目の不思議」`mystery`: `MYSTERIES` の重みで 7 つのどれかが起きる・パッシブ「七不思議の主」`seventh`: HP 半分以下で 1 回だけ目ざめる = 状態異常とデバフを治して攻撃 1.3 倍)。ストーリー 3 話
+- 対戦の画面の演出は `app.js` の `cb-gk-*` (合わせ鏡・呪い・チャイム・視線・七番目の不思議・目ざめ)
+
 ## ブリードモンスターズ (monster.js・public/games/monster/)
 - 2026-11-20 8:25 (日本時間) に一般解放 (予定の 8:45 から前倒し) (`monster.js` の `OPEN_AT`。環境変数 `MON_OPEN_AT` で上書き)。それまでは環境変数 `MON_TESTERS` のユーザーだけ (未設定なら RCN413。`*` で全員に解放)。ほかの人は API・接続とも 403、一覧にも出ない
 - IppO の中の iframe で開くミニアプリ (`#/monster` → `/games/monster/`)。コインはぶんぼうぐバトラーズと共用 (`ctx.cbCoins`)

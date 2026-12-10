@@ -2914,6 +2914,10 @@ function route() {
   if (h === '/games/cards/usage') { setActiveNav('games'); return viewCardUsage(); }
   if (h === '/games/cards/stories') { setActiveNav('games'); return viewCardStories(); }
   if (h === '/games/cards/board') { setActiveNav('games'); return viewCardBoard(); }
+  if (h === '/games/cards/tower') { setActiveNav('games'); return viewCardTower(); }
+  if (h === '/games/cards/missions') { setActiveNav('games'); return viewCardMissions(); }
+  if (h === '/games/cards/shop') { setActiveNav('games'); return viewCardShop(); }
+  if (h === '/games/cards/history') { setActiveNav('games'); return viewCardHistory(); }
   if (h.startsWith('/games/cards/battle')) { setActiveNav('games'); return viewBattle(new URLSearchParams(h.split('?')[1] || '')); }
   if (h === '/pixel/archive') { setActiveNav('pixel'); return viewPixelArchive(); }
   if ((m = h.match(/^\/pixel\/archive\/(\d+)/))) { setActiveNav('pixel'); return viewPixelArtwork(m[1]); }
@@ -3540,9 +3544,19 @@ async function viewCards() {
       <a class="cb-scrolls" href="#/games/cards/collection" title="レベルアップ書 (タップでレベル上げへ)">📜 <b>${Number(mine.scrolls || 0)}</b></a>
       <span class="text-xs muted">対戦の報酬は今日あと ${Math.max(0, mine.rewardsLeft)} 回 (CPU 戦は回数制限なし)</span>
     </section>
+    <section class="card card-pad cb-v2hub">
+      <div class="cb-v2rank">${cbTierChip(mine.tier)}<span class="text-xs muted">レート ${Number(mine.rating)}${mine.tier?.next ? ` · ${esc(mine.tier.next.icon)}${esc(mine.tier.next.name)}まで あと ${Number(mine.tier.next.need)}` : ''}</span><span class="cb-medals">🏅 <b>${Number(mine.medals || 0)}</b></span></div>
+      <div class="cb-v2btns">
+        <a href="#/games/cards/tower" class="cb-v2b tower"><i>🗼</i><b>ぶんぼう塔</b><small>全${Number(cat.towerFloors || 60)}階・毎月リセット</small></a>
+        <a href="#/games/cards/missions" class="cb-v2b"><i>📋</i><b>ミッション</b><small>毎日・毎週・実績</small>${mine.missionsReady ? `<em class="cb-badge">${Number(mine.missionsReady)}</em>` : ''}</a>
+        <a href="#/games/cards/shop" class="cb-v2b"><i>🏅</i><b>メダル交換所</b><small>SSR・MR も</small></a>
+        <a href="#/games/cards/history" class="cb-v2b"><i>📜</i><b>対戦履歴</b><small>さいきんの 50 戦</small></a>
+      </div>
+    </section>
     <section class="card card-pad">
       <div class="panel-head"><h3>${icon('users', 'ic-sm')}デッキ</h3><span><a class="btn btn-ghost btn-sm" href="#/games/cards/usage">📊 採用率</a><a class="btn btn-ghost btn-sm" href="#/games/cards/collection">デッキを変える</a></span></div>
       <div class="cb-deck">${mine.deck.map((id) => C[id] ? cbCard(C[id], { level: C[id].horse || C[id].monster ? C[id].level : Math.min(mine.owned[id] || 1, cat.maxLevel) }) : '').join('')}</div>
+      ${(mine.decks || []).length ? `<div class="cb-slots">${mine.decks.map((d) => { const cur = d.deck && d.deck.join() === mine.deck.join(); return `<button type="button" class="cb-slot${cur ? ' cur' : ''}" ${d.deck && !cur ? `data-useslot="${d.slot}"` : 'disabled'}><b>${esc(d.name)}</b><span>${d.deck ? d.deck.map((id) => `<i>${CBArt.svg(id, C[id]?.rarity || 'N', { coat: C[id]?.coat })}</i>`).join('') : '<small>未保存</small>'}</span>${cur ? '<small>使用中</small>' : d.deck ? '<small>この枠を使う</small>' : ''}</button>`; }).join('')}</div>` : ''}
     </section>
     <a class="card cb-story-bn" href="#/games/cards/stories"><span class="cb-story-bn-ic" aria-hidden="true">📖</span><span><b>サイドストーリー</b><small>限定キャラ・MR の物語。カードを育てると続きが読める</small></span><span aria-hidden="true">›</span></a>
     <section class="card card-pad">
@@ -3585,6 +3599,7 @@ async function viewCards() {
       <li>コインはお金では買えません。毎日のボーナスと対戦でもらえます</li></ul></details></section>`;
   $('#cb-login')?.addEventListener('click', () => openAuth());
   $('#cb-horse')?.addEventListener('click', () => cbBringHorse(() => viewCards()));
+  $$('[data-useslot]', root).forEach((b) => b.addEventListener('click', async () => { b.disabled = true; try { await api(`/cards/decks/${b.dataset.useslot}/use`, { method: 'POST' }); toast('デッキを切りかえました', 'success'); viewCards(); } catch (e) { toast(e.message, 'error'); b.disabled = false; } }));
   $('#cb-monster')?.addEventListener('click', () => cbBringMonster(() => viewCards()));
   $('#cb-daily')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
@@ -3594,7 +3609,7 @@ async function viewCards() {
   try {
     const r = await api('/cards/ranking', { noAuthPrompt: true });
     const row = (x, mine) => `<a class="md-row${mine ? ' me' : ''}${x.rank <= 3 ? ' top' + x.rank : ''}" href="#/u/${esc(x.user.username)}"><span class="md-rk">${x.rank}</span>${avatar(x.user, 'sm')}
-      <span class="md-who"><b>${esc(x.user.displayName)}${adminBadge(x.user)}</b><small>@${esc(x.user.username)} · ${Number(x.wins)}勝${Number(x.losses)}敗</small></span><span class="md-pts">${Number(x.rating)}</span></a>`;
+      <span class="md-who"><b>${esc(x.user.displayName)}${adminBadge(x.user)}</b><small>@${esc(x.user.username)} · ${Number(x.wins)}勝${Number(x.losses)}敗</small></span>${x.tier ? `<span class="cb-tier-ic" title="${esc(x.tier.name)}">${esc(x.tier.icon)}</span>` : ''}<span class="md-pts">${Number(x.rating)}</span></a>`;
     const meIn = r.me && r.top.some((x) => x.user.id === r.me.user.id);
     const el = $('#cb-rank'); if (!el) return;
     el.innerHTML = r.top.length ? `<div class="md-list">${r.top.map((x) => row(x, me && x.user.id === me.id)).join('')}</div>${r.me && !meIn ? `<div class="md-list md-mine">${row(r.me, true)}</div>` : ''}`
@@ -3795,6 +3810,7 @@ async function viewCollection() {
       ${mode === 'deck' ? `<section class="card card-pad cb-deckedit">
         <div class="panel-head"><h3>デッキ (${deck.length}/3)</h3><button class="btn btn-primary btn-sm" type="button" id="cb-save" ${deck.length === 3 && deck.join() !== mine.deck.join() ? '' : 'disabled'}>保存</button></div>
         <p class="text-xs muted">下のカードをタップして、3枚えらんでください (タップした順に先に出ます)。</p>
+        ${(mine.decks || []).length ? `<div class="cb-slotsave"><span class="text-xs muted">🗂️ 枠に保存して使う:</span>${mine.decks.map((d) => `<button type="button" class="btn btn-outline btn-sm" data-saveslot="${d.slot}" ${deck.length === 3 ? '' : 'disabled'}>${esc(d.name)}${d.deck ? '' : ' (空き)'}</button>`).join('')}</div>` : ''}
         <div class="cb-deck">${[0, 1, 2].map((i) => deck[i] && C[deck[i]] ? cbCard(C[deck[i]], { small: true, level: lvOf(C[deck[i]]), attrs: `data-slot="${i}"`, cls: 'pick' }) : `<div class="cb-card empty sm">${i + 1}枚目</div>`).join('')}</div>
       </section>`
       : `<section class="card card-pad cb-scrollbox"><div class="cb-scroll-have">📜 レベルアップ書 <b>${mine.scrolls}</b> 枚</div>
@@ -3820,6 +3836,11 @@ async function viewCollection() {
       render();
     }));
     $$('[data-slot]', root).forEach((el) => el.addEventListener('click', () => { deck.splice(Number(el.dataset.slot), 1); render(); }));
+    $$('[data-saveslot]', root).forEach((b) => b.addEventListener('click', async () => {
+      const d = mine.decks.find((x) => x.slot === Number(b.dataset.saveslot));
+      const nm = prompt('デッキの名前 (12 文字まで)', d?.name || `デッキ${b.dataset.saveslot}`); if (nm === null) return;
+      try { mine = await api(`/cards/decks/${b.dataset.saveslot}`, { method: 'PUT', body: { deck, name: nm, use: true } }); deck = [...mine.deck]; toast(`「${mine.decks.find((x) => x.slot === Number(b.dataset.saveslot))?.name}」に保存して、使うデッキにしました`, 'success'); render(); } catch (e) { toast(e.message, 'error'); }
+    }));
     $('#cb-save')?.addEventListener('click', async () => {
       try { mine = await api('/cards/deck', { method: 'PUT', body: { deck } }); deck = [...mine.deck]; toast('デッキを保存しました', 'success'); render(); } catch (e) { toast(e.message, 'error'); }
     });
@@ -4097,11 +4118,141 @@ async function viewCardStories() {
 }
 
 // ---------- 対戦 ----------
+// =====================================================================
+// ぶんバト Ver.2.0: ランク帯・ぶんぼう塔・ミッション・メダル交換所・対戦履歴
+// =====================================================================
+const cbTierChip = (t, cls = '') => (t ? `<span class="cb-tier ${cls}" style="--tc:${esc(t.color || '#888')}" title="ランク帯 ${esc(t.name)}">${esc(t.icon)} ${esc(t.name)}</span>` : '');
+const cbRewardText = (r) => [r?.coins ? `🪙${Number(r.coins).toLocaleString()}` : '', r?.medals ? `🏅${Number(r.medals)}` : '', r?.scrolls ? `📜${Number(r.scrolls)}` : '', r?.title ? `称号「${esc(r.title)}」` : ''].filter(Boolean).join(' ');
+const cbV2Head = (active) => `<nav class="cb-v2nav" aria-label="ぶんバトのメニュー">${[['tower', '🗼', '塔'], ['missions', '📋', 'ミッション'], ['shop', '🏅', '交換所'], ['history', '📜', '履歴']].map(([k, e, n]) => `<a href="#/games/cards/${k}" class="${k === active ? 'active' : ''}">${e}<span>${n}</span></a>`).join('')}</nav>`;
+const cbFmtDate = (t) => new Date(t).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+async function viewCardTower() {
+  main.innerHTML = pageHead({ title: '🗼 ぶんぼう塔', sub: 'ぶんぼうぐバトラーズ', back: '#/games/cards' }) + `<div class="content stack" id="cbt">${loadingBlock()}</div>`;
+  let cat, r;
+  try { cat = await cbCatalog(); r = await api('/cards/tower', { noAuthPrompt: true }); } catch (e) { $('#cbt').innerHTML = emptyState({ icon: 'alert', title: e.message }); return; }
+  const root = $('#cbt'); if (!root) return;
+  const n = r.next, pct = Math.round((r.cleared / r.floors) * 100);
+  const floors = Array.from({ length: r.floors }, (_, i) => r.floors - i);
+  root.innerHTML = `${me ? cbV2Head('tower') : ''}
+    <section class="card cb-tower-hero">
+      <div class="cb-tower-title"><b>${esc(r.season.replace('-', '年'))}月の塔</b><small>${esc(cbFmtDate(r.seasonEnd))} にリセット · 全 ${r.floors} 階</small></div>
+      <div class="cb-tower-now"><span>${me ? `いま <b>${r.cleared}</b> 階までクリア` : 'ログインすると登れます'}</span>${me ? `<small>これまでの最高 ${r.best} 階</small>` : ''}</div>
+      <div class="cb-tower-bar"><i style="width:${pct}%"></i></div>
+      <p class="text-xs muted" style="margin:6px 0 0">1 階ずつ CPU に勝って登ります。何回負けても大丈夫 (挑戦は無料)。10 階ごとにボス。はじめてクリアした階の報酬は 1 回だけ。同じ階の敵はみんな同じです。</p>
+    </section>
+    ${me ? (n ? `<section class="card card-pad cb-tower-next${n.boss ? ' boss' : ''}">
+        <div class="panel-head"><h3>${n.boss ? `⚠️ ${n.floor}F ボス・${esc(n.boss.emoji)} ${esc(n.boss.name)}` : `次は ${n.floor}F`}</h3><span class="text-xs muted">敵 Lv${n.level}${n.smart ? ' · 先を読む CPU' : ''}</span></div>
+        <div class="cb-deck">${n.cards.map((c) => cbCard(c, { small: true, level: n.level })).join('')}</div>
+        <p class="cb-tower-rw">はじめてのクリア: <b>${cbRewardText(n.reward)}</b></p>
+        <a class="btn btn-primary btn-lg btn-block" href="#/games/cards/battle?mode=tower&n=${Date.now()}">⚔️ ${n.floor}F に挑む</a>
+        <a class="btn btn-ghost btn-block" href="#/games/cards/collection" style="margin-top:6px">デッキを変える</a>
+      </section>` : `<section class="card card-pad cb-tower-done"><b>🎉 今月の塔を制覇しました！</b><p class="text-sm">来月 1 日にまた 1 階から登れます。</p></section>`) : `<section class="card card-pad"><button class="btn btn-primary" type="button" id="cbt-login">ログインして登る</button></section>`}
+    <section class="card card-pad"><div class="panel-head"><h3>🗺️ 塔のようす</h3><span class="text-xs muted">ボスの報酬</span></div>
+      <div class="cb-tower-map">${floors.filter((f) => f % 10 === 0).map((f) => { const b = r.bosses.find((x) => x.floor === f); return `<div class="cb-tower-fl${b?.cleared ? ' done' : ''}${n && Math.ceil(n.floor / 10) * 10 === f ? ' here' : ''}"><span class="f">${f}F</span><span class="nm">${esc(b?.emoji || '')} ${esc(b?.name || '')}</span><span class="rw">${b?.cleared ? '✅ クリア' : cbRewardText(b?.reward)}</span></div>`; }).join('')}</div>
+    </section>
+    <section class="card card-pad"><div class="panel-head"><h3>${icon('trend', 'ic-sm')}今月のランキング</h3><span class="text-xs muted">高い階 → 早く着いた順</span></div>
+      ${r.ranking.length ? `<div class="md-list">${r.ranking.map((x) => `<a class="md-row${me && x.user.id === me.id ? ' me' : ''}${x.rank <= 3 ? ' top' + x.rank : ''}" href="#/u/${esc(x.user.username)}"><span class="md-rk">${x.rank}</span>${avatar(x.user, 'sm')}<span class="md-who"><b>${esc(x.user.displayName)}</b><small>@${esc(x.user.username)} · ${esc(timeAgo(x.at))}</small></span><span class="md-pts">${x.floor}F</span></a>`).join('')}</div>${r.me && !r.ranking.some((x) => x.user.id === r.me.user.id) ? `<div class="md-list md-mine"><div class="md-row me"><span class="md-rk">${r.me.rank}</span>${avatar(r.me.user, 'sm')}<span class="md-who"><b>あなた</b></span><span class="md-pts">${r.me.floor}F</span></div></div>` : ''}` : '<p class="muted text-sm md-empty">今月はまだだれも登っていません。一番乗りしよう！</p>'}
+    </section>`;
+  $('#cbt-login')?.addEventListener('click', () => openAuth());
+}
+
+async function viewCardMissions() {
+  if (!requireLogin()) return;
+  main.innerHTML = pageHead({ title: '📋 ミッション', sub: 'ぶんぼうぐバトラーズ', back: '#/games/cards' }) + `<div class="content stack" id="cbm">${loadingBlock()}</div>`;
+  let v, tab = (() => { try { return localStorage.getItem('cb_mtab') || 'daily'; } catch { return 'daily'; } })();
+  try { v = await api('/cards/missions'); } catch (e) { $('#cbm').innerHTML = emptyState({ icon: 'alert', title: e.message }); return; }
+  const btn = (id, m) => m.claimed ? '<span class="cb-ms-got">✅ 受けとり済み</span>' : `<button class="btn ${m.done ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-claim="${esc(id)}" ${m.done ? '' : 'disabled'}>${m.done ? '受けとる' : 'まだ'}</button>`;
+  const row = (m) => `<div class="cb-ms${m.done && !m.claimed ? ' ready' : ''}${m.claimed ? ' got' : ''}"><div class="cb-ms-main"><b>${esc(m.name)}</b><span class="cb-ms-bar"><i style="width:${Math.min(100, (m.progress / m.goal) * 100)}%"></i></span><small>${m.progress}/${m.goal} · 報酬 ${cbRewardText(m.reward)}</small></div>${btn(m.id, m)}</div>`;
+  const count = (list) => list.filter((m) => m.done && !m.claimed).length;
+  const render = () => {
+    const root = $('#cbm'); if (!root) return;
+    const dN = count(v.daily.list) + (v.daily.all.done && !v.daily.all.claimed ? 1 : 0), wN = count(v.weekly.list), aN = v.achievements.reduce((a, x) => a + x.tiers.filter((t) => t.done && !t.claimed).length, 0);
+    const badge = (k) => (k ? `<i class="cb-badge">${k}</i>` : '');
+    root.innerHTML = `${cbV2Head('missions')}
+      <section class="card card-pad cb-medalbar"><span>🏅 メダル <b>${Number(v.medals)}</b></span><a class="btn btn-outline btn-sm" href="#/games/cards/shop">メダル交換所へ</a></section>
+      <div class="segmented cb-mode" role="tablist">
+        <button type="button" class="seg${tab === 'daily' ? ' active' : ''}" data-tab="daily">デイリー${badge(dN)}</button>
+        <button type="button" class="seg${tab === 'weekly' ? ' active' : ''}" data-tab="weekly">ウィークリー${badge(wN)}</button>
+        <button type="button" class="seg${tab === 'ach' ? ' active' : ''}" data-tab="ach">実績${badge(aN)}</button></div>
+      ${tab === 'daily' ? `<section class="card card-pad"><div class="panel-head"><h3>今日のミッション</h3><span class="text-xs muted">${esc(cbFmtDate(v.daily.resetAt))} に入れかわり</span></div>
+          ${v.daily.list.map(row).join('')}
+          <div class="cb-ms all${v.daily.all.done && !v.daily.all.claimed ? ' ready' : ''}${v.daily.all.claimed ? ' got' : ''}"><div class="cb-ms-main"><b>🌟 ${esc(v.daily.all.name)}</b><small>報酬 ${cbRewardText(v.daily.all.reward)}</small></div>${btn(v.daily.all.id, v.daily.all)}</div></section>`
+      : tab === 'weekly' ? `<section class="card card-pad"><div class="panel-head"><h3>今週のミッション</h3><span class="text-xs muted">${esc(cbFmtDate(v.weekly.resetAt))} に入れかわり</span></div>${v.weekly.list.map(row).join('')}</section>`
+      : `<section class="card card-pad"><div class="panel-head"><h3>実績</h3><span class="text-xs muted">段ごとにメダル</span></div>
+          ${v.achievements.map((a) => { const t = a.tiers.find((x) => !x.claimed), all = !t; return `<div class="cb-ms${t?.done ? ' ready' : ''}${all ? ' got' : ''}"><div class="cb-ms-main"><b>${esc(a.name)} <span class="cb-ach-steps">${a.tiers.map((x) => `<i class="${x.claimed ? 'on' : ''}"></i>`).join('')}</span></b>
+            ${all ? `<small>ぜんぶ達成！ (${Number(a.value)}${esc(a.unit)})</small>` : `<span class="cb-ms-bar"><i style="width:${Math.min(100, (a.value / t.goal) * 100)}%"></i></span><small>${Number(a.value)}/${t.goal}${esc(a.unit)} · 報酬 🏅${t.reward.medals}</small>`}</div>
+            ${all ? '<span class="cb-ms-got">🏆</span>' : `<button class="btn ${t.done ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-claim="${esc(a.id)}" ${t.done ? '' : 'disabled'}>${t.done ? '受けとる' : 'まだ'}</button>`}</div>`; }).join('')}</section>`}
+      <p class="text-xs muted" style="margin:0 4px">対戦は 3 ターン以上つづいたか、勝ったときに数えます。CPU 戦・塔・クエストもふくみます (お試しバトルはのぞく)。</p>`;
+    $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; try { localStorage.setItem('cb_mtab', tab); } catch {} render(); }));
+    $$('[data-claim]', root).forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { const r = await api('/cards/missions/claim', { method: 'POST', body: { id: b.dataset.claim } }); v = r; toast(`🎁 ${cbRewardText(r.got).replace(/<[^>]+>/g, '')} を受けとりました`, 'success'); render(); }
+      catch (e) { toast(e.message, 'error'); b.disabled = false; }
+    }));
+  };
+  render();
+}
+
+async function viewCardShop() {
+  if (!requireLogin()) return;
+  main.innerHTML = pageHead({ title: '🏅 メダル交換所', sub: 'ぶんぼうぐバトラーズ', back: '#/games/cards' }) + `<div class="content stack" id="cbs">${loadingBlock()}</div>`;
+  let v, open = null;
+  try { await cbCatalog(); v = await api('/cards/shop'); } catch (e) { $('#cbs').innerHTML = emptyState({ icon: 'alert', title: e.message }); return; }
+  const buy = async (item, card) => {
+    try {
+      const r = await api('/cards/shop/buy', { method: 'POST', body: { item, card } }); v = r; open = null;
+      if (r.card) { cbCatalogCache = null; toast(r.card.converted ? `${r.card.name} はもう最大なので、📜 レベルアップ書 ${r.card.converted} 枚になりました` : `🎴 ${r.card.name} を手に入れました！`, 'success'); }
+      else toast('交換しました', 'success');
+      render();
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  const render = () => {
+    const root = $('#cbs'); if (!root) return;
+    root.innerHTML = `${cbV2Head('shop')}
+      <section class="card card-pad cb-medalbar"><span>🏅 メダル <b>${Number(v.medals)}</b></span><a class="btn btn-outline btn-sm" href="#/games/cards/missions">メダルを集める</a></section>
+      <p class="text-xs muted" style="margin:0 4px">メダルはミッション・実績・ぶんぼう塔でもらえます。交換できる回数は毎月 1 日 (${esc(cbFmtDate(v.resetAt))}) にもどります。</p>
+      ${v.items.map((it) => `<section class="card card-pad cb-shop-item${it.left ? '' : ' soldout'}">
+        <div class="cb-shop-row"><span class="cb-shop-ic" aria-hidden="true">${esc(it.emoji)}</span><span class="cb-shop-nm"><b>${esc(it.name)}</b><small>${it.forever ? '1 回だけ' : `今月あと ${it.left}/${it.limit} 回`}</small></span>
+        <button class="btn ${it.left && v.medals >= it.price ? 'btn-primary' : 'btn-ghost'} btn-sm" type="button" data-buy="${esc(it.id)}" ${it.left && v.medals >= it.price && !(it.choices && !it.choices.length) ? '' : 'disabled'}>🏅 ${it.price}</button></div>
+        ${it.choices ? (open === it.id ? `<p class="text-xs muted" style="margin:8px 0 4px">ほしいカードをタップしてください</p><div class="cb-grid">${it.choices.map((c) => `<div class="cb-shop-pick">${cbCard(c, { small: true, level: 1, attrs: `data-pick="${esc(c.id)}" data-item="${esc(it.id)}"`, cls: 'pick' })}<small>${c.have ? `持っている (Lv${c.have})` : '<b>まだ持っていない</b>'}</small></div>`).join('')}</div>`
+          : it.choices.length ? '' : '<p class="text-xs muted" style="margin:6px 0 0">いまはえらべるカードがありません</p>') : ''}
+      </section>`).join('')}`;
+    $$('[data-buy]', root).forEach((b) => b.addEventListener('click', async () => {
+      const it = v.items.find((x) => x.id === b.dataset.buy);
+      if (it.choices) { open = open === it.id ? null : it.id; return render(); }
+      if (await confirmDialog({ title: `${it.name} と交換しますか？`, body: `メダル ${it.price} 枚を使います。`, ok: '交換する' })) buy(it.id);
+    }));
+    $$('[data-pick]', root).forEach((el) => el.addEventListener('click', async () => {
+      const it = v.items.find((x) => x.id === el.dataset.item), c = it.choices.find((x) => x.id === el.dataset.pick);
+      if (await confirmDialog({ title: `${c.name} と交換しますか？`, body: `メダル ${it.price} 枚を使います。${c.have ? 'もう持っているカードなので、ダブりとして数えます。' : ''}`, ok: '交換する' })) buy(it.id, c.id);
+    }));
+  };
+  render();
+}
+
+async function viewCardHistory() {
+  if (!requireLogin()) return;
+  main.innerHTML = pageHead({ title: '📜 対戦履歴', sub: 'ぶんぼうぐバトラーズ', back: '#/games/cards' }) + `<div class="content stack" id="cbh">${loadingBlock()}</div>`;
+  let cat, r;
+  try { cat = await cbCatalog(); r = await api('/cards/history?limit=50'); } catch (e) { $('#cbh').innerHTML = emptyState({ icon: 'alert', title: e.message }); return; }
+  const root = $('#cbh'); if (!root) return;
+  const R = Object.fromEntries(cat.cards.map((c) => [c.id, c.rarity]));
+  const minis = (ids) => `<span class="cb-h-deck">${ids.map((id) => `<span class="cb-h-pic" title="${esc(cat.cards.find((c) => c.id === id)?.name || '')}">${CBArt.svg(id, R[id] || 'N')}</span>`).join('')}</span>`;
+  const wins = r.list.filter((x) => x.result === 'win').length;
+  root.innerHTML = `${cbV2Head('history')}
+    <section class="card card-pad cb-medalbar"><span>さいきん ${r.list.length} 戦 · <b>${wins}</b> 勝 ${r.list.filter((x) => x.result === 'lose').length} 敗</span></section>
+    ${r.list.length ? `<section class="card cb-hist">${r.list.map((x) => `<div class="cb-h-row ${x.result}">
+        <span class="cb-h-res">${x.result === 'win' ? '勝ち' : x.result === 'lose' ? '負け' : '分け'}</span>
+        <span class="cb-h-main"><b>${x.foe ? esc(x.foe.displayName) : esc(x.foeName || 'CPU')}</b><small>${esc(x.modeName)}${x.floor ? ` · ${x.floor}F` : ''}${x.quest ? ` · ${esc(x.quest)}` : ''} · ${x.turns} ターン · ${esc(timeAgo(x.at))}${Number.isFinite(x.rating) ? ` · レート ${x.rating >= 0 ? '+' : ''}${x.rating}` : ''}</small>
+          <span class="cb-h-decks">${minis(x.mine)}<em>vs</em>${minis(x.foeDeck)}</span></span></div>`).join('')}</section>`
+    : `<section class="card card-pad">${emptyState({ icon: 'sparkle', title: 'まだ対戦の記録がありません', text: 'Ver.2.0 からの対戦が記録されます', action: '<a class="btn btn-primary" href="#/games/cards">対戦しにいく</a>' })}</section>`}`;
+}
+
 async function viewBattle(params) {
   if (!requireLogin()) return;
   const mode = params.get('mode'), code = params.get('code') || '', questId = params.get('q') || '', oniDeck = params.get('deck') || '';
   const board = mode === 'room-create' && params.get('board') ? { comment: params.get('comment') || '', tag: params.get('tag') || '' } : null; // 対戦募集掲示板に出す
-  const titles = { trial: '🧪 お試しバトル', quest: '🌠 期間限定クエスト', oni: '👹 CPU (鬼難)', easy: '🐣 CPU (かんたん)', cpu: 'CPU (ふつう)', random: 'ランダム対戦', 'room-create': '友だちと対戦', 'room-join': '友だちと対戦' };
+  const titles = { tower: '🗼 ぶんぼう塔', trial: '🧪 お試しバトル', quest: '🌠 期間限定クエスト', oni: '👹 CPU (鬼難)', easy: '🐣 CPU (かんたん)', cpu: 'CPU (ふつう)', random: 'ランダム対戦', 'room-create': '友だちと対戦', 'room-join': '友だちと対戦' };
   main.innerHTML = pageHead({ title: board ? '📋 対戦募集' : titles[mode] || '対戦', sub: 'ぶんぼうぐバトラーズ', back: board || params.get('from') === 'board' ? '#/games/cards/board' : '#/games/cards' }) + `<div class="content"><section class="card cb-battle" id="cbb">${loadingBlock()}</section></div>`;
   const cat = await cbCatalog().catch(() => null);
   const T = cat?.types || {};
@@ -4111,7 +4262,18 @@ async function viewBattle(params) {
   let animUntil = 0, pendingState = null; // 演出が終わる時刻 (pendingState: 連れていかれる演出のあとに見せる本当の状態) (これより前に試合が終わっても、結果は演出のあとに出す)
   let ws = null, you = 0, players = [], state = null, deadline = 0, tick = 0, chosen = false, picking = false, closedByUs = false, log = [], ended = false;
   const name = (p, card) => `${p === you ? '' : '相手の'}${card}`;
-  const evText = (e) => e.k === 'item' ? (e.item === 'tea' ? `${e.p === you ? 'あなた' : '相手'}は🧋アイスティーを使った！` : `${e.p === you ? 'あなた' : '相手'}は${e.item === 'elixir' ? '💖' : '🧪'}${e.name}を使った！ ${e.card}の HP が ${e.amount} 回復`)
+  const evText = (e) => e.k === 'mirror' ? `🪞 合わせ鏡！ ${e.p === you ? '' : '相手の'}${e.card}がこうげきを映し返して、${e.p === you ? '相手の' : ''}${e.target}に ${e.dmg} ダメージ`
+    : e.k === 'doomed' ? `📕 ${e.p === you ? '' : '相手の'}${e.card}は呪われた！ (${e.turns} ターン目の終わりに大ダメージ)`
+    : e.k === 'haunt' ? `👻 おばけ！ ${e.by}をたおした${e.p === you ? '' : '相手の'}${e.card}は呪われた (${e.turns} ターン目の終わりに大ダメージ)`
+    : e.k === 'doomwait' ? `📕 ${e.p === you ? '' : '相手の'}${e.bench ? '控えの' : ''}${e.card}の呪い… あと${e.left}ターン`
+    : e.k === 'doom' ? `📕💀 呪いが${e.p === you ? '' : '相手の'}${e.bench ? '控えの' : ''}${e.card}をむしばむ！ ${e.dmg} ダメージ`
+    : e.k === 'chime' ? `🔔 午前0時のチャイム！ ${e.p === you ? '相手' : 'あなた'}のわざの待ち時間が ${e.turns} ターンのびた`
+    : e.k === 'stairs' ? `🪜 十三階段 ${e.step} 段目！ (威力 ${e.power} 倍)`
+    : e.k === 'glare' ? (e.to === null ? `🖼️ 肖像画の視線… (${e.p === you ? '' : '相手の'}${e.card}はもう防御が下がっている)` : `🖼️ 肖像画の視線！ ${e.p === you ? '' : '相手の'}${e.card}の防御が ${e.from} → ${e.to} に下がった`)
+    : e.k === 'mystery' ? `🕯️ 七番目の不思議… 「${e.name}」が起きた！`
+    : e.k === 'bed' ? `🛏️ 保健室のベッド！ ${e.healed.map((x) => `${x.card} +${x.amount}`).join('・') || 'みんな元気'}`
+    : e.k === 'awaken' ? `🕯️✨ ${e.p === you ? '' : '相手の'}${e.card}が目ざめた！ 攻撃 1.3 倍${e.cured.length ? `・${e.cured.join('・')}が治った` : ''}`
+    : e.k === 'item' ? (e.item === 'tea' ? `${e.p === you ? 'あなた' : '相手'}は🧋アイスティーを使った！` : `${e.p === you ? 'あなた' : '相手'}は${e.item === 'elixir' ? '💖' : '🧪'}${e.name}を使った！ ${e.card}の HP が ${e.amount} 回復`)
     : e.k === 'flinched' ? (e.sleep ? `${e.p === you ? '' : '相手の'}${e.card}は眠ってしまった！💤 (次のターン動けない)` : `${e.p === you ? '' : '相手の'}${e.card}は野獣の眼光に怯んだ！ (${e.now ? 'このターンは動けない' : '次のターン動けない'})`)
     : e.k === 'flinch' ? (e.sleep ? `${e.p === you ? '' : '相手の'}${e.card}は眠っていて動けない…💤` : `${e.p === you ? '' : '相手の'}${e.card}は怯んで動けない！`)
     : e.k === 'dogma' ? `🧬 ${name(e.p, e.card)}のセントラルドグマ！ ${e.healed.map((x) => `${x.card} +${x.amount}`).join('・')} 回復`
@@ -4145,14 +4307,14 @@ async function viewBattle(params) {
   const fighter = (c, mineSide, key, meteor = 0) => `<div class="cb-fighter r-${esc(c.rarity)}${mineSide ? ' mine' : ''}${meteor ? ' meteor' : ''}" data-side="${mineSide ? 'me' : 'foe'}" style="--rc:${CB_RCOL[c.rarity]}">
       ${meteor ? '<span class="cb-rain" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}
       <span class="cb-fpic">${CBArt.svg(c.id, c.rarity, { label: c.name, coat: c.coat })}</span>
-      <div class="cb-finfo"><b>${esc(c.name)}</b><span class="cb-meta">${esc(T[c.type]?.icon || '')}${esc(T[c.type]?.name || '')} · 速 ${c.spd}${c.cd ? ` · わざ あと${c.cd}` : ''}${c.bonus ? ` · <span class="cb-bonus">⭐特効 ×${c.bonus}</span>` : ''}${c.scolded ? ' · <span class="cb-scolded">📢説教 攻↓</span>' : ''}${c.morale ? ' · <span class="cb-morale">🔥士気UP</span>' : ''}${c.sealed > 0 ? ` · <span class="cb-sealed">🧬わざ封じ</span>` : ''}${c.tyrant && !(c.sealed > 0) ? ' · <span class="cb-tyrant">👔絶対権力 (ダメージ無効)</span>' : ''}${c.flinch === 1 ? (c.sleep ? ' · <span class="cb-flinch">💤眠り</span>' : ' · <span class="cb-flinch">😨怯み</span>') : ''}${c.poison > 0 ? ` · <span class="cb-psn">${c.bleed ? '🩸失血' : '☠️毒'} あと${c.poison}</span>` : ''}${c.taken > 0 ? ` · <span class="cb-psn">📓連れていかれる あと${c.taken}</span>` : ''}${meteor ? ` · <span class="cb-met">🌠流星 あと${meteor}</span>` : ''}</span>${hpBar(c, key)}</div></div>`;
+      <div class="cb-finfo"><b>${esc(c.name)}</b><span class="cb-meta">${esc(T[c.type]?.icon || '')}${esc(T[c.type]?.name || '')} · 速 ${c.spd}${c.cd ? ` · わざ あと${c.cd}` : ''}${c.bonus ? ` · <span class="cb-bonus">⭐特効 ×${c.bonus}</span>` : ''}${c.scolded ? ' · <span class="cb-scolded">📢説教 攻↓</span>' : ''}${c.morale ? ' · <span class="cb-morale">🔥士気UP</span>' : ''}${c.sealed > 0 ? ` · <span class="cb-sealed">🧬わざ封じ</span>` : ''}${c.tyrant && !(c.sealed > 0) ? ' · <span class="cb-tyrant">👔絶対権力 (ダメージ無効)</span>' : ''}${c.flinch === 1 ? (c.sleep ? ' · <span class="cb-flinch">💤眠り</span>' : ' · <span class="cb-flinch">😨怯み</span>') : ''}${c.poison > 0 ? ` · <span class="cb-psn">${c.bleed ? '🩸失血' : '☠️毒'} あと${c.poison}</span>` : ''}${c.taken > 0 ? ` · <span class="cb-psn">📓連れていかれる あと${c.taken}</span>` : ''}${c.doom > 0 ? ` · <span class="cb-doom">📕呪い あと${c.doom}</span>` : ''}${c.glared ? ' · <span class="cb-scolded">🖼️防御↓</span>' : ''}${c.awoke ? ' · <span class="cb-awake">🕯️目ざめ 攻↑</span>' : ''}${c.stairs ? ` · <span class="cb-bonus">🪜${c.stairs}段</span>` : ''}${meteor ? ` · <span class="cb-met">🌠流星 あと${meteor}</span>` : ''}</span>${hpBar(c, key)}</div></div>`;
   const bench = (side, mineSide) => `<div class="cb-bench">${side.cards.map((c, i) => `<button type="button" class="cb-mini${i === side.active ? ' active' : ''}${c.hp <= 0 ? ' down' : ''}${c.poison > 0 && c.hp > 0 ? ' poisoned' : ''}" ${mineSide && picking && i !== side.active && c.hp > 0 ? `data-switch="${i}"` : 'disabled'} aria-label="${esc(c.name)} HP ${c.hp}">${CBArt.svg(c.id, 'N', { coat: c.coat })}<i style="width:${Math.max(0, (c.hp / c.maxHp) * 100)}%"></i></button>`).join('')}</div>`;
   function render() {
     if (!box() || !state) return;
     const mineS = state.sides[you], foeS = state.sides[1 - you], my = mineS.cards[mineS.active], skill = my.skillName ? my : cat?.cards.find((c) => c.id === my.id);
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     const canSwitch = mineS.cards.some((c, i) => i !== mineS.active && c.hp > 0);
-    box().innerHTML = `<div class="cb-top">${avatar(players[1 - you], 'sm')}<b>${esc(players[1 - you].displayName)}</b>${titleChips(players[1 - you], 'sm')}${bench(foeS, false)}</div>
+    box().innerHTML = `<div class="cb-top">${avatar(players[1 - you], 'sm')}<b>${esc(players[1 - you].displayName)}</b>${titleChips(players[1 - you], 'sm')}${cbTierChip(players[1 - you].cbTier, 'sm')}${bench(foeS, false)}</div>
       ${fighter(foeS.cards[foeS.active], false, `${1 - you}-${foeS.active}-${foeS.cards[foeS.active].id}`, foeS.meteor)}
       <div class="cb-log" aria-live="polite">${log.slice(-4).map((l) => `<p>${esc(l)}</p>`).join('') || '<p class="muted">バトル開始！</p>'}</div>
       ${fighter(my, true, `${you}-${mineS.active}-${my.id}`, mineS.meteor)}
@@ -4169,7 +4331,9 @@ async function viewBattle(params) {
           ${items ? (Date.now() >= items.from ? `<button class="btn btn-lg cb-item-btn" type="button" data-act="item" ${chosen ? 'disabled' : ''}>🧪 アイテム<small>コインで回復・眠らせる (🪙 ${Number(coins).toLocaleString()})</small></button>`
             : `<button class="btn btn-lg cb-item-btn" type="button" disabled>🧪 アイテム<small>${esc(new Date(items.from).toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }))} から使えます</small></button>`) : ''}
         </div>`}
+      ${!ended && stampsOn() ? `<div class="cb-stamps">${(cat?.stamps || []).map((t, i) => `<button type="button" data-stamp="${i}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${ended ? '' : '<button class="btn btn-ghost btn-sm cb-surrender" type="button" id="cb-surrender">こうさんする</button>'}`;
+    $$('[data-stamp]', box()).forEach((b) => b.addEventListener('click', () => { if (Date.now() - stampAt < 2500) return toast('スタンプは少し待ってから'); stampAt = Date.now(); wsSend({ t: 'stamp', i: Number(b.dataset.stamp) }); }));
     requestAnimationFrame(() => $$('.cb-hp i[data-to]', box()).forEach((i) => { i.style.width = i.dataset.to + '%'; }));
     prevPct = {};
     state.sides.forEach((s, p) => s.cards.forEach((c, k) => { prevPct[`${p}-${k}-${c.id}`] = Math.max(0, (c.hp / c.maxHp) * 100); }));
@@ -4185,6 +4349,13 @@ async function viewBattle(params) {
     $('#cb-surrender')?.addEventListener('click', async () => { if (await confirmDialog({ title: 'こうさんしますか？', body: 'このバトルは負けになります。', ok: 'こうさんする', danger: true })) wsSend({ t: 'surrender' }); });
   }
   const wsSend = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+  let stampAt = 0, tower = null;
+  const stampsOn = () => players.length === 2 && players.every((u) => u && u.id) && (cat?.stamps || []).length; // 人どうしの対戦だけ
+  function showStamp(p, i) { // 吹き出しで 2.4 秒
+    const t = cat?.stamps?.[i]; if (!t || !box()) return;
+    const fx = document.createElement('div'); fx.className = 'cb-stamp-bubble ' + (p === you ? 'me' : 'foe'); fx.textContent = t;
+    box().append(fx); setTimeout(() => fx.remove(), 2400);
+  }
   // 1 ターンの出来事を順番に見せる: こうげきした側が飛び出し、受けた側がゆれて数字が出る
   // 大きな演出 (斬撃・流星) は、画面の上に重ねて出す (次のターンで画面が描き直されても消えないように)
   function overlayFx(cls, html, ms, part = 'all') {
@@ -4233,6 +4404,15 @@ async function viewBattle(params) {
         }, t);
         t += 1150;
       }
+      else if (e.k === 'mirror') { setTimeout(() => { overlayFx('cb-gk cb-gk-mirror' + (e.p === you ? ' on-me' : ''), '<b>🪞 合わせ鏡</b><i>こうげきを映し返す！</i>', 1400, e.p === you ? 'bottom' : 'top'); replay(el(1 - e.p), 'hurt'); pop(1 - e.p, `🪞-${e.dmg}`, 'dmg crit'); }, t); t += 750; }
+      else if (e.k === 'doomed' || e.k === 'haunt') { setTimeout(() => { overlayFx('cb-gk cb-gk-doom' + (e.p === you ? ' on-me' : ''), `<b>${e.k === 'haunt' ? '👻 おばけ' : '📕 呪い'}</b><i>${e.turns} ターン目の終わりに…</i>`, 1500, e.p === you ? 'bottom' : 'top'); replay(el(e.p), 'hurt'); pop(e.p, '📕 呪い', 'skill flinch'); }, t); t += 750; }
+      else if (e.k === 'doom') { setTimeout(() => { if (!e.bench) { overlayFx('cb-gk cb-gk-doom' + (e.p === you ? ' on-me' : ''), `<b>💀</b><i>呪いがむしばむ</i>`, 1200, e.p === you ? 'bottom' : 'top'); replay(el(e.p), 'hurt big'); pop(e.p, `📕-${e.dmg}`, 'dmg psn'); } }, t); t += e.bench ? 120 : 650; }
+      else if (e.k === 'chime') { setTimeout(() => { overlayFx('cb-gk cb-gk-chime' + (e.p === you ? '' : ' on-me'), '<b>🔔 キーンコーン…</b><i>午前0時のチャイム</i><em>わざの待ち時間 +' + Number(e.turns) + '</em>', 1600, e.p === you ? 'top' : 'bottom'); }, t); t += 700; }
+      else if (e.k === 'stairs') { setTimeout(() => { replay(el(e.p), 'charge'); pop(e.p, `🪜 ${e.step}段目 ×${e.power}`, 'skill'); }, t); t += 350; }
+      else if (e.k === 'glare' && e.to !== null) { setTimeout(() => { overlayFx('cb-gk cb-gk-glare' + (e.p === you ? ' on-me' : ''), '<b>👁️</b><i>肖像画の視線</i><em>防御ダウン</em>', 1400, e.p === you ? 'bottom' : 'top'); pop(e.p, '🖼️ 防御↓', 'tag'); }, t); t += 650; }
+      else if (e.k === 'mystery') { setTimeout(() => { replay(el(e.p), 'charge'); overlayFx('cb-gk cb-gk-myst', `<b>🕯️ ${esc(e.name)}</b><i>七番目の不思議</i>`, 1700); }, t); t += 900; }
+      else if (e.k === 'bed') { setTimeout(() => pop(e.p, '🛏️ 回復', 'heal'), t); t += 300; }
+      else if (e.k === 'awaken') { setTimeout(() => { overlayFx('zt-guts cb-gk-awake', '<span></span><b>目ざめ</b><em>攻撃 1.3 倍・状態異常を治す</em>', 1600, e.p === you ? 'bottom' : 'top'); replay(el(e.p), 'charge'); }, t); t += 900; }
       else if (e.k === 'guts') { // 不屈: 金の光の柱と「HP 1」
         setTimeout(() => { overlayFx('zt-guts', '<span></span><b>不屈</b><em>HP 1 で耐えた！</em>', 1500, e.p === you ? 'bottom' : 'top'); pop(e.p, 'HP 1', 'tag'); replay(el(e.p), 'charge'); }, t);
         t += 900;
@@ -4340,6 +4520,9 @@ async function viewBattle(params) {
     const word = m.result === 'win' ? '勝ち！' : m.result === 'lose' ? '負け…' : '引き分け';
     box().insertAdjacentHTML('beforeend', `<div class="cb-end ${m.result}"><b>${word}</b>
       <p>${m.reason === 'surrender' ? (m.result === 'win' ? '相手がこうさんしました' : 'こうさんしました') : m.reason === 'left' ? (m.result === 'win' ? '相手がいなくなりました' : '接続が切れたため負けになりました') : ''}</p>
+      ${m.tower ? (m.tower.reward ? `<p class="cb-clear-bonus">🗼 ${Number(m.tower.floor)}F 突破！ <b>${cbRewardText(m.tower.reward)}</b>${m.tower.top ? '<br>🎉 今月の塔を制覇しました！' : ''}</p>` : '') : mode === 'tower' && m.result !== 'win' ? '<p class="text-sm">何回でも挑戦できます。デッキを変えるのも手！</p>' : ''}
+      ${m.tier ? `<p class="text-sm">ランク帯 ${cbTierChip(m.tier)}</p>` : ''}
+      ${m.missionsReady ? `<a class="cb-ms-ready" href="#/games/cards/missions">📋 受けとれるミッションが ${Number(m.missionsReady)} つあります ›</a>` : ''}
       ${m.clearBonus ? `<p class="cb-clear-bonus">🎉 はじめてのクリア <b>+${Number(m.clearBonus.first).toLocaleString()}🪙</b>${m.clearBonus.rank ? `<br>${m.clearBonus.rank === 1 ? '🥇 最速クリア' : '🥈 準最速クリア'} <b>+${Number(m.clearBonus.rankCoins).toLocaleString()}🪙</b>` : ''}</p>` : ''}
       ${m.trial ? '<p class="cb-gain">🧪 お試しバトルなので、報酬・レート・記録はありません</p>' : `<p class="cb-gain">${m.scrolls ? `📜 レベルアップ書 +${m.scrolls} · ` : ''}${m.coins ? `+${Number(m.coins).toLocaleString()}🪙` : '今日の報酬は上限に達しています'}${m.rating ? ` · レート ${m.rating.now} (${m.rating.delta >= 0 ? '+' : ''}${m.rating.delta})` : ''}</p>`}
       ${m.questCopy ? (m.questCopy.lrUp ? `<div class="cb-lrup"><p class="cb-lr-shout">🌈 LR に昇格！！ 🌈</p><div class="cb-qreward-card">${cbCard(m.questCopy.lr, { level: 1, cls: 'tilt' })}</div><p>${esc(m.questCopy.name)} が <b class="cb-lr-word">LR</b> になった！ (能力 +${cbCatalogCache?.lrPromote?.bonus || 35}%)</p></div>`
@@ -4347,7 +4530,7 @@ async function viewBattle(params) {
       ${m.questReward ? `<div class="cb-qreward"><p class="cb-mr-shout">🎉 クエストクリア！</p><div class="cb-qreward-card">${cbCard(m.questReward, { level: 1, cls: 'tilt' })}</div>
         <p><em class="cb-mr-word">MR</em>「${esc(m.questReward.name)}」が仲間になった！<br><small>わざ「${esc(m.questReward.skillName)}」${esc(m.questReward.skillDesc)}</small></p></div>`
         : m.quest && m.result === 'win' && !m.questCopy ? '<p class="text-sm">クエストはクリアずみです (報酬のカードは 1 回だけ)</p>' : ''}
-      <div class="md-actions">${fromBoard ? '<a class="btn btn-primary" href="#/games/cards/board">掲示板にもどる</a><a class="btn btn-ghost" href="#/games/cards">ゲームのホーム</a>' : `<a class="btn btn-primary" href="#/games/cards/battle?mode=${esc(mode === 'room-join' ? 'room-create' : mode)}${mode === 'quest' ? `&q=${encodeURIComponent(questId)}` : ''}${(mode === 'oni' || mode === 'trial') && oniDeck ? `&deck=${encodeURIComponent(oniDeck)}` : ''}&n=${Date.now()}">もう一度</a><a class="btn btn-ghost" href="${mode === 'quest' ? '#/games/cards/quest' : mode === 'oni' ? '#/games/cards/oni' : mode === 'trial' ? '#/games/cards/trial' : '#/games/cards'}">もどる</a>`}</div></div>`);
+      <div class="md-actions">${fromBoard ? '<a class="btn btn-primary" href="#/games/cards/board">掲示板にもどる</a><a class="btn btn-ghost" href="#/games/cards">ゲームのホーム</a>' : `<a class="btn btn-primary" href="#/games/cards/battle?mode=${esc(mode === 'room-join' ? 'room-create' : mode)}${mode === 'quest' ? `&q=${encodeURIComponent(questId)}` : ''}${(mode === 'oni' || mode === 'trial') && oniDeck ? `&deck=${encodeURIComponent(oniDeck)}` : ''}&n=${Date.now()}">${mode === 'tower' && m.tower?.next ? `⚔️ ${Number(m.tower.next)}F へ` : 'もう一度'}</a><a class="btn btn-ghost" href="${mode === 'tower' ? '#/games/cards/tower' : mode === 'quest' ? '#/games/cards/quest' : mode === 'oni' ? '#/games/cards/oni' : mode === 'trial' ? '#/games/cards/trial' : '#/games/cards'}">もどる</a>`}</div></div>`);
     if (m.questReward) { cbCatalogCache = null; const q = box().querySelector('.cb-qreward'); if (q) { cbConfetti(q, 140, ['#ff6bd6', '#ffd43b', '#63e6be', '#4dabf7', '#b197fc', '#fff']); setTimeout(() => cbConfetti(q, 90, ['#ffe066', '#fff', '#d0a8ff']), 700); } }
   }
   function connect() {
@@ -4362,6 +4545,7 @@ async function viewBattle(params) {
       if (m.t === 'start') {
         you = m.you; players = m.players; state = m.state; ended = false; if (m.resumed) log.push('つなぎ直しました');
         if (m.items) { items = m.items; coins = m.coins; }
+        if (m.tower) { tower = m.tower; const h = $('.page-head h1'); if (h?.firstChild?.nodeType === 3) h.firstChild.nodeValue = `🗼 ぶんぼう塔 ${Number(m.tower.floor)}F${m.tower.boss ? ' ボス' : ''}`; }
         if (m.quest?.bg && /^[a-z0-9-]+$/.test(m.quest.bg)) { box().classList.add('qbg'); box().style.setProperty('--qbg', `url("/bg/${m.quest.bg}.svg")`); } // 期間限定クエストの戦闘背景
         if (m.quest) { const h = $('.page-head h1'); if (h?.firstChild?.nodeType === 3) h.firstChild.nodeValue = `${m.quest.emoji || (m.quest.hard ? '⚡' : '🌠')} ${m.quest.name}`; }
         if (m.board) { fromBoard = true; const h = $('.page-head h1'); if (h?.firstChild?.nodeType === 3) h.firstChild.nodeValue = m.rated ? '📋 レート戦 (掲示板)' : '📋 掲示板の対戦';
@@ -4375,6 +4559,7 @@ async function viewBattle(params) {
       }
       if (m.t === 'turn') { state = m.state; deadline = Date.now() + (m.deadline - Date.now()); chosen = !!m.chosen; picking = false; render(); clearInterval(tick); tick = setInterval(() => { const t = $('#cb-timer'); if (!t) return clearInterval(tick); if (!chosen && !ended) { const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); t.textContent = `のこり ${left}秒`; t.classList.toggle('hurry', left <= 5); } }, 250); return; }
       if (m.t === 'coins') { coins = m.coins; return; }
+      if (m.t === 'stamp') { showStamp(m.p, m.i); return; }
       if (m.t === 'itemError') { chosen = false; picking = false; toast(m.msg, 'error'); render(); return; }
       if (m.t === 'opponentReady') { const t = $('#cb-timer'); if (t && !chosen) t.textContent += ' · 相手は決めました'; return; }
       if (m.t === 'result') {

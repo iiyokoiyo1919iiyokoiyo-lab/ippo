@@ -228,8 +228,44 @@ ${sparks}
 </svg>`;
 }
 
+// 真夜中の学園 (ヨミ): 満月の夜の校舎。時計は 0 時・ひとつだけ明かりのついた窓・ただよう青い火の玉
+function gakuen() {
+  const r = rng(1211);
+  const stars = Array.from({ length: 70 }, () => `<circle cx="${f(r() * W)}" cy="${f(r() * 380)}" r="${f(0.6 + r() * 1.6)}" fill="#fff" opacity="${f(0.3 + r() * 0.7)}"/>`).join('');
+  const lit = 9;
+  const wins = [];
+  for (let row = 0; row < 3; row++) for (let c = 0; c < 8; c++) {
+    const i = row * 8 + c, x = 62 + c * 62, y = 400 + row * 62;
+    wins.push(`<rect x="${x}" y="${y}" width="40" height="40" fill="${i === lit ? '#ffe066' : '#1b2440'}" stroke="#0b1020" stroke-width="3"/>` + (i === lit ? `<rect x="${x - 10}" y="${y - 10}" width="60" height="60" fill="#ffe066" opacity=".18"/><path d="M${x + 14},${y + 40} v-16 a6,6 0 0 1 12,0 v16z" fill="#212529"/>` : `<path d="M${x + 20},${y} v40 M${x},${y + 20} h40" stroke="#0b1020" stroke-width="2"/>`));
+  }
+  const wisps = Array.from({ length: 9 }, () => { const x = 30 + r() * 540, y = 200 + r() * 560, s = 6 + r() * 10; return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 2.2)}" fill="#4dabf7" opacity=".14"/><path d="M${f(x)},${f(y - s * 1.8)} q${f(s)},${f(s * 1.4)} 0,${f(s * 2.6)} q${f(-s)},${f(-s * 1.2)} 0,${f(-s * 2.6)}z" fill="#a5d8ff" opacity=".8"/>`; }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f"/><stop offset=".6" stop-color="#1c1b4a"/><stop offset="1" stop-color="#2f1f4f"/></linearGradient>
+<radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff9db"/><stop offset=".55" stop-color="#ffec99" stop-opacity=".5"/><stop offset="1" stop-color="#ffec99" stop-opacity="0"/></radialGradient>
+<linearGradient id="bld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4266"/><stop offset="1" stop-color="#20253d"/></linearGradient>
+<linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2340"/><stop offset="1" stop-color="#0c0a14"/></linearGradient>
+</defs>
+<rect width="${W}" height="${H}" fill="url(#sky)"/>
+${stars}
+<circle cx="470" cy="130" r="110" fill="url(#moon)"/><circle cx="470" cy="130" r="50" fill="#fff9db"/>
+<rect x="40" y="370" width="520" height="230" fill="url(#bld)" stroke="#0b1020" stroke-width="4"/>
+<rect x="240" y="250" width="120" height="130" fill="url(#bld)" stroke="#0b1020" stroke-width="4"/>
+<path d="M230,252 L300,200 L370,252Z" fill="#20253d" stroke="#0b1020" stroke-width="4"/>
+<circle cx="300" cy="312" r="42" fill="#f8f9fa" stroke="#0b1020" stroke-width="5"/>
+${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<path d="M${f(300 + Math.sin(a) * 34)},${f(312 - Math.cos(a) * 34)} L${f(300 + Math.sin(a) * 39)},${f(312 - Math.cos(a) * 39)}" stroke="#212529" stroke-width="3"/>`; }).join('')}
+<path d="M300,312 L300,280 M300,312 L302,286" stroke="#c92a2a" stroke-width="5" stroke-linecap="round"/><circle cx="300" cy="312" r="4" fill="#212529"/>
+${wins.join('')}
+<rect x="262" y="536" width="76" height="64" fill="#0b1020"/>
+<path d="M0,600 H${W} V${H} H0Z" fill="url(#ground)"/>
+<path d="M0,600 H${W}" stroke="#4c4470" stroke-width="3"/>
+${Array.from({ length: 13 }, (_, i) => `<rect x="${i * 48}" y="610" width="6" height="70" fill="#15121f"/>`).join('')}<rect x="0" y="616" width="${W}" height="6" fill="#15121f"/><rect x="0" y="660" width="${W}" height="6" fill="#15121f"/>
+${wisps}
+</svg>`;
+}
+
 fs.mkdirSync(OUT, { recursive: true });
-for (const [name, fn] of Object.entries({ 'raijin-night': raijinNight, starlight, suishinya, taika, ystage, shachou, yousai, zanba })) {
+for (const [name, fn] of Object.entries({ 'raijin-night': raijinNight, starlight, suishinya, taika, ystage, shachou, yousai, zanba, gakuen })) {
   const svg = fn(); fs.writeFileSync(path.join(OUT, name + '.svg'), svg);
   console.log('作った:', `public/bg/${name}.svg`, svg.length, 'bytes');
 }

@@ -445,6 +445,118 @@
       // プレジデントあんどう (MR・おもい・社長命令): 黒と金の高級万年筆の社長。七三分けにサングラス、金のネクタイ、
       // うしろに金の後光と上がりつづけるグラフ。片手に「決裁」のはんこ
       // 要塞消しゴム ケシゴン (MR・おもい・鉄壁): 大きな白い消しゴムの城。青いスリーブ・ぎざぎざの胸壁・どっしりした顔
+      // ---- 2026-12-11 新シリーズ「学園の七不思議」----
+      // 合わせ鏡のコンパクト (SR・つつむ・合わせ鏡): ピンクの丸いコンパクト。ふたの鏡に、もうひとりの自分がうっすら映る
+      kagami: () => {
+        const pink = lg('kgp', [[0, '#ffd6e7'], [0.55, '#f783ac'], [1, '#c2255c']], 1, 1), mir = lg('kgm', [[0, '#f8f9fa'], [0.5, '#c5d3e8'], [1, '#8fa3c0']], 1, 1);
+        return `
+        <ellipse cx="60" cy="112" rx="34" ry="5" fill="#000" opacity=".15"/>
+        <ellipse cx="60" cy="44" rx="36" ry="34" fill="${pink}" stroke="#a61e4d" stroke-width="2"/>
+        <ellipse cx="60" cy="44" rx="29" ry="27" fill="${mir}" stroke="#fff" stroke-width="2"/>
+        <g opacity=".42">${face(60, 46, { s: 0.75, eyes: 'cool', mouth: 'smile', blush: false, iris: '#5c6f91' })}</g>
+        <path d="M40,30 L50,22 M44,38 L58,26" stroke="#fff" stroke-width="3" opacity=".7" stroke-linecap="round"/>
+        <rect x="52" y="74" width="16" height="8" rx="3" fill="#ffd43b" stroke="#e67700" stroke-width="1.4"/>
+        <ellipse cx="60" cy="94" rx="40" ry="18" fill="${pink}" stroke="#a61e4d" stroke-width="2"/>
+        <ellipse cx="60" cy="90" rx="34" ry="11" fill="#ffe3ec" stroke="#f06595" stroke-width="1.4"/>
+        <circle cx="60" cy="90" r="5" fill="#ffd43b" stroke="#e67700"/>
+        ${face(60, 98, { s: 0.7, eyes: 'sparkle', mouth: 'cat' })}
+        ${twinkle(16, 20, 5, '#fff')}${twinkle(106, 70, 4, '#ffdeeb')}${twinkle(100, 16, 3, '#fff')}`;
+      },
+      // ゴースト消しゴム (SR・おもい・パッシブ「おばけ」): 半分すけた白い消しゴムのおばけ。青いスリーブを着て、すそがゆらゆら
+      ghosteraser: () => `
+        <ellipse cx="60" cy="114" rx="26" ry="4" fill="#4c6ef5" opacity=".18"/>
+        <path d="M26,58 C26,24 94,24 94,58 L94,98 Q88,92 82,100 Q76,108 70,98 Q64,92 58,100 Q52,108 46,98 Q40,92 34,100 Q30,104 26,98Z" fill="${lg('ghw', [[0, '#ffffff'], [1, '#d0ebff']])}" stroke="#a5d8ff" stroke-width="2" opacity=".93"/>
+        <rect x="26" y="66" width="68" height="22" fill="${lg('ghb', [[0, '#74c0fc'], [1, '#1c7ed6']])}" opacity=".9"/>
+        <path d="M26,66 H94 M26,88 H94" stroke="#fff" stroke-width="1.6" opacity=".7"/>
+        <text x="60" y="82" text-anchor="middle" font-size="10" font-weight="900" fill="#fff" font-family="sans-serif" letter-spacing="1">BOO</text>
+        <path d="M12,62 Q4,54 12,46 M108,62 Q116,54 108,46" stroke="#a5d8ff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>
+        ${gloss(42, 38, 8, 4)}
+        ${face(60, 50, { eyes: 'happy', mouth: 'o', iris: '#364fc7' })}
+        ${twinkle(14, 26, 4, '#d0ebff')}${twinkle(108, 30, 3, '#fff')}`,
+      // 呪いのノート (SSR・つつむ・呪いのノート): 深い赤の古いノート。表紙にひかる目のもよう、まわりにただよう紫の文字
+      jusannote: () => {
+        const cov = lg('jnc', [[0, '#c92a2a'], [0.6, '#7a1414'], [1, '#3b0a0a']], 1, 1);
+        return `
+        ${['ノ', 'ロ', 'イ', 'ヲ'].map((ch, i) => `<text x="${[14, 104, 10, 108][i]}" y="${[30, 40, 92, 98][i]}" font-size="${12 + (i % 2) * 3}" fill="#b197fc" opacity=".75" font-weight="900" font-family="serif" transform="rotate(${[-12, 10, 8, -14][i]} ${[14, 104, 10, 108][i]} ${[30, 40, 92, 98][i]})">${ch}</text>`).join('')}
+        <ellipse cx="60" cy="112" rx="34" ry="5" fill="#000" opacity=".2"/>
+        <rect x="28" y="14" width="66" height="94" rx="6" fill="#f1e6d0" stroke="#5c3317" stroke-width="1.6"/>
+        <rect x="24" y="12" width="66" height="94" rx="7" fill="${cov}" stroke="#2b0505" stroke-width="2"/>
+        <rect x="24" y="12" width="12" height="94" rx="5" fill="#4a0b0b"/>
+        ${[22, 38, 54, 70, 86].map((y) => `<circle cx="30" cy="${y}" r="2.4" fill="#ced4da"/>`).join('')}
+        <ellipse cx="63" cy="40" rx="18" ry="10" fill="#fff5f5" stroke="#ffd43b" stroke-width="1.6"/>
+        <circle cx="63" cy="40" r="7" fill="#7048e8"/><circle cx="63" cy="40" r="3" fill="#120626"/><circle cx="61" cy="38" r="1.6" fill="#fff"/>
+        <path d="M45,40 l-5,-4 M45,40 l-5,4 M81,40 l5,-4 M81,40 l5,4" stroke="#ffd43b" stroke-width="1.4" stroke-linecap="round"/>
+        ${face(63, 74, { eyes: 'cool', mouth: 'smile', iris: '#fff', blush: false })}
+        <path d="M40,100 q4,6 0,10 M84,104 q3,5 -1,8" stroke="#7a1414" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+      },
+      // 午前0時のチャイム (SSR・おもい・午前0時のチャイム): 金色の学校のベル。胴に 12 時を指す時計、上に三日月
+      chimebell: () => {
+        const gold = lg('cbg', [[0, '#fff3bf'], [0.45, '#fcc419'], [1, '#b35c00']], 1, 0);
+        return `
+        <path d="M88,10 A14,14 0 1 0 104,30 A11,11 0 1 1 88,10Z" fill="#ffe066" opacity=".9"/>
+        ${[[18, 30], [102, 58], [14, 74]].map(([x, y], i) => `<path d="M${x},${y} q${4 + i},-6 ${8 + i * 2},0" stroke="#ffd43b" stroke-width="2" fill="none" opacity=".7"/>`).join('')}
+        <ellipse cx="60" cy="112" rx="38" ry="5" fill="#000" opacity=".18"/>
+        <rect x="54" y="8" width="12" height="12" rx="4" fill="#8d5a2b" stroke="#5c3317" stroke-width="1.4"/>
+        <path d="M60,18 C36,18 30,42 30,64 C30,80 22,86 18,94 L102,94 C98,86 90,80 90,64 C90,42 84,18 60,18Z" fill="${gold}" stroke="#7a4b00" stroke-width="2"/>
+        <rect x="16" y="92" width="88" height="10" rx="5" fill="${gold}" stroke="#7a4b00" stroke-width="1.8"/>
+        <circle cx="60" cy="106" r="7" fill="#e67700" stroke="#7a4b00" stroke-width="1.4"/>
+        <circle cx="60" cy="52" r="17" fill="#fff9db" stroke="#7a4b00" stroke-width="2"/>
+        ${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<circle cx="${(60 + Math.sin(a) * 13.5).toFixed(1)}" cy="${(52 - Math.cos(a) * 13.5).toFixed(1)}" r="${i % 3 ? 0.9 : 1.6}" fill="#7a4b00"/>`; }).join('')}
+        <path d="M60,52 V39 M60,52 V42" stroke="#212529" stroke-width="2.4" stroke-linecap="round"/><circle cx="60" cy="52" r="2" fill="#c92a2a"/>
+        ${gloss(40, 40, 5, 10)}
+        ${face(60, 78, { s: 0.8, eyes: 'brave', mouth: 'open', iris: '#3b2a00' })}`;
+      },
+      // 十三階段の定規 (SSR・きる・十三階段): 階段の形に折れた定規。段ごとに目もり、いちばん上でにやり
+      stairruler: () => {
+        const body = lg('srb', [[0, '#d0ebff'], [0.5, '#74c0fc'], [1, '#1971c2']], 1, 1);
+        const steps = 6, w = 14, h = 13;
+        let d = 'M14,108';
+        for (let i = 0; i < steps; i++) d += ` L${14 + i * w},${108 - (i + 1) * h} L${14 + (i + 1) * w},${108 - (i + 1) * h}`;
+        d += ` L${14 + steps * w},108 Z`;
+        return `
+        <ellipse cx="60" cy="112" rx="46" ry="4" fill="#000" opacity=".15"/>
+        <path d="${d}" fill="${body}" stroke="#1864ab" stroke-width="2" stroke-linejoin="round"/>
+        ${Array.from({ length: steps }, (_, i) => Array.from({ length: 3 }, (_, k) => `<path d="M${16 + i * w + k * 4.5},${108 - (i + 1) * h} v${k === 0 ? 6 : 3.5}" stroke="#1864ab" stroke-width="1.2"/>`).join('')).join('')}
+        <text x="24" y="104" font-size="9" font-weight="900" fill="#1864ab" font-family="sans-serif">13</text>
+        ${face(84, 52, { s: 0.85, eyes: 'fierce', mouth: 'grin', iris: '#0b3d6b' })}
+        <path d="M100,16 l4,6 l6,-2 l-4,6 l4,6 l-6,-2 l-4,6 l0,-7 l-6,-3 l6,-3Z" fill="#ffe066" opacity=".85"/>
+        ${twinkle(20, 30, 4, '#d0ebff')}`;
+      },
+      // 肖像画の絵筆 (SSR・きる・肖像画の視線): 金の額縁の前に立つ絵筆。額の中の絵の目が、横目でこちらを見ている
+      portrait: () => `
+        <rect x="14" y="8" width="92" height="74" rx="4" fill="${lg('ptf', [[0, '#fff3bf'], [0.5, '#e2a400'], [1, '#7a4b00']], 1, 1)}" stroke="#5c3a00" stroke-width="2"/>
+        <rect x="22" y="16" width="76" height="58" fill="${lg('ptc', [[0, '#5c3d2e'], [1, '#2b1b12']])}"/>
+        <ellipse cx="60" cy="64" rx="22" ry="16" fill="#3b2a20"/><ellipse cx="60" cy="40" rx="15" ry="18" fill="#d9a27a"/>
+        <path d="M45,36 Q46,18 60,20 Q74,18 75,36 Q68,26 60,28 Q52,26 45,36Z" fill="#1b120c"/>
+        <ellipse cx="54" cy="40" rx="4" ry="3" fill="#fff"/><ellipse cx="66" cy="40" rx="4" ry="3" fill="#fff"/>
+        <circle cx="56.5" cy="40" r="2" fill="#000"/><circle cx="68.5" cy="40" r="2" fill="#000"/>
+        <path d="M56,50 Q60,52 64,50" stroke="#7a3b2a" stroke-width="1.4" fill="none"/>
+        <ellipse cx="60" cy="112" rx="22" ry="4" fill="#000" opacity=".18"/>
+        <g transform="rotate(14 74 84)">
+          <rect x="66" y="48" width="16" height="50" rx="7" fill="${lg('ptb', [[0, '#e03131'], [1, '#8b1111']], 1, 0)}" stroke="#5c0a0a" stroke-width="1.6"/>
+          <rect x="66" y="94" width="16" height="9" fill="${lg('ptm', [[0, '#f8f9fa'], [1, '#868e96']], 1, 0)}"/>
+          <path d="M66,103 C66,114 72,118 74,122 C76,118 82,114 82,103Z" fill="#1b1b1b"/>
+          <path d="M70,106 C71,112 73,116 74,119" stroke="#fab005" stroke-width="2" fill="none"/>
+          ${face(74, 70, { s: 0.6, eyes: 'cool', mouth: 'smile', iris: '#fff', blush: false })}
+        </g>
+        ${twinkle(10, 96, 4, '#ffe066')}${twinkle(110, 100, 3, '#fff3bf')}`,
+      // 七不思議の主 ヨミ (MR・つつむ・七番目の不思議): ろうそくの少女。長い黒髪と赤いリボン、頭の上に青白い炎。
+      // まわりを 7 つの人魂がまわる
+      yomi: () => {
+        const wax = lg('ymw', [[0, '#fffdf5'], [0.6, '#f1e8d6'], [1, '#c9b99a']], 1, 0), fl = rg('ymf', [[0, '#ffffff'], [0.35, '#a5d8ff'], [0.75, '#4dabf7'], [1, '#4dabf7', 0]], 0.5, 0.65, 0.6);
+        return `
+        ${Array.from({ length: 7 }, (_, i) => { const a = i * 2 * Math.PI / 7 - Math.PI / 2, x = 60 + Math.cos(a) * 50, y = 62 + Math.sin(a) * 46; return `<g opacity=".85"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5" fill="${i === 6 ? '#ff8787' : '#a5d8ff'}"/><path d="M${(x - 4).toFixed(1)},${(y + 2).toFixed(1)} q-4,6 -10,6" stroke="${i === 6 ? '#ff8787' : '#a5d8ff'}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g>`; }).join('')}
+        <ellipse cx="60" cy="113" rx="30" ry="5" fill="#000" opacity=".2"/>
+        <path d="M30,46 C24,70 26,92 32,108 L44,108 C40,90 40,66 42,48Z M90,46 C96,70 94,92 88,108 L76,108 C80,90 80,66 78,48Z" fill="#141019"/>
+        <rect x="38" y="36" width="44" height="72" rx="10" fill="${wax}" stroke="#a69676" stroke-width="1.8"/>
+        <path d="M42,38 q0,14 4,18 q4,-4 3,-18 M70,38 q0,10 3,13 q3,-3 2,-13" fill="#fffdf5" stroke="#a69676" stroke-width="1.2"/>
+        <path d="M36,42 C36,26 84,26 84,42 C76,36 70,40 60,38 C50,40 44,36 36,42Z" fill="#141019"/>
+        <path d="M60,4 C52,16 54,26 60,30 C66,26 68,16 60,4Z" fill="${fl}"/><path d="M60,14 C57,20 58,25 60,27 C62,25 63,20 60,14Z" fill="#fff"/>
+        <path d="M60,30 v6" stroke="#343a40" stroke-width="2"/>
+        <path d="M74,34 l10,-8 l2,10 Z M74,34 l12,4 l-6,8 Z" fill="#e03131" stroke="#8b1111" stroke-width="1"/><circle cx="76" cy="35" r="2.6" fill="#c92a2a"/>
+        <path d="M38,92 H82" stroke="#c92a2a" stroke-width="5"/><path d="M58,92 l-6,10 M62,92 l6,10" stroke="#c92a2a" stroke-width="3" stroke-linecap="round"/>
+        ${face(60, 64, { eyes: 'sparkle', mouth: 'smile', iris: '#5f3dc4' })}`;
+      },
       // 断罪カッター ザンテツ (MR・きる・斬滅・一閃): 黒と赤の大きなカッターナイフ。するどい刃が斜めにのび、鋭い目つき。
       // うしろに赤い斬撃の軌跡と火花
       zantetsu: () => {

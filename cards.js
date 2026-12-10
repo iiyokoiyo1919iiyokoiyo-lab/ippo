@@ -9,6 +9,7 @@
 // =====================================================================
 const crypto = require('crypto');
 const STORY = require('./card-stories.js'); // 限定キャラ・MR のサイドストーリー
+const V2 = require('./cards-v2.js'); // Ver.2.0: ぶんぼう塔・ミッション・メダル交換所・デッキ 3 枠・ランク帯・対戦履歴・スタンプ
 const { WebSocketServer } = require('ws');
 
 // ---------- カード ----------
@@ -33,14 +34,20 @@ const SKILLS = {
   buchigire: { name: 'ブチギレおばさん', desc: '相手の場のカードを道連れにして、自分も倒れる (ガード・バリア・絶対権力に関係なく)' },
   ironwall: { name: '鉄壁', desc: 'このターンのダメージを 0 にして、HP を 12% 回復する' },
   zanmetsu: { name: '斬滅・一閃', desc: 'ガードと防御を無視して 2 倍の無属性こうげき (相性に関係なく同じダメージ)' },
+  mirror: { name: '合わせ鏡', desc: 'このターンに場のカードが受けるこうげきを 0 にして、受けるはずだったダメージをそのまま相手に返す (つらぬく・無属性のこうげき・控えへのこうげき・毒などは返せない)' },
+  curse: { name: '呪いのノート', desc: '1.0 倍のこうげき + 相手の場のカードに「呪い」(3 ターン後のターンの終わりに最大 HP の 40% のダメージ・ガード無視。呪いがあるあいだはかけ直せない)' },
+  chime: { name: '午前0時のチャイム', desc: '1.0 倍のこうげき + 相手の全員のわざの待ち時間を 2 ターンふやす (最大 4)' },
+  stairs: { name: '十三階段', desc: '1.3 倍のこうげき。このバトルで使うたびに威力が 0.3 倍ずつ上がる (最大 2.5 倍)' },
+  glare: { name: '肖像画の視線', desc: '相手の場のカードの防御を半分にする (1 枚につき 1 回・交代しても戻らない) + 1.1 倍のこうげき' },
+  mystery: { name: '七番目の不思議', desc: '学園の七不思議のどれかが起こる: 動く人体模型 (2 倍のこうげき)・音楽室のピアノ (眠らせる)・保健室のベッド (味方全員 25% 回復)・十三階段 (相手全員に無属性)・呪いの鏡 (呪い)・校長の肖像画 (防御半分)・そして七番目… (2.6 倍の無属性・まれ)' },
   sweep: { name: '疾風斬り', desc: '相手の場のカードに 1.4 倍、控えのカードに 0.8 倍の無属性こうげき + 全員に毒 (毎ターン最大 HP の 8%・3 ターン)' },
 };
 // パッシブ (いつでも働く力)。morale = 士気: このカードが倒れると、生き残っている味方の攻撃 1.4 倍・防御 1.3 倍 (1 回だけ)
 // dogma = セントラルドグマ: このカードが控えで生きているあいだ、ターンの終わりに生きている味方全員の HP を最大 HP の 10% 回復
-const PASSIVES = { morale: { name: '士気', desc: 'たおれると、生き残っている味方の士気が上がり、攻撃 1.4 倍・防御 1.3 倍' }, hold: { name: 'もう離さない', desc: '自分を倒した相手を 50% で連れていく: そのターンの終わりに倒れる (ガード・バリア・絶対権力に関係なく)' }, knife: { name: 'ナイフ', desc: 'こうげきやわざでダメージを与えた相手を失血させる (毒と同じ: 毎ターン最大 HP の 8%・3 ターン)' }, dogma: { name: 'セントラルドグマ', desc: '控えで生きているあいだ、毎ターン味方全員の HP を最大 HP の 10% 回復' } , guts: { name: '不屈', desc: '倒されるダメージを受けても、1 回だけ HP 1 で耐える' } };
+const PASSIVES = { haunt: { name: 'おばけ', desc: 'こうげきで倒されると、倒した相手に「呪い」をかける (3 ターン後に最大 HP の 40% のダメージ)' }, seventh: { name: '七不思議の主', desc: 'HP が半分以下になると 1 回だけ目ざめる: 状態異常とデバフをすべて治して、攻撃 1.3 倍' }, morale: { name: '士気', desc: 'たおれると、生き残っている味方の士気が上がり、攻撃 1.4 倍・防御 1.3 倍' }, hold: { name: 'もう離さない', desc: '自分を倒した相手を 50% で連れていく: そのターンの終わりに倒れる (ガード・バリア・絶対権力に関係なく)' }, knife: { name: 'ナイフ', desc: 'こうげきやわざでダメージを与えた相手を失血させる (毒と同じ: 毎ターン最大 HP の 8%・3 ターン)' }, dogma: { name: 'セントラルドグマ', desc: '控えで生きているあいだ、毎ターン味方全員の HP を最大 HP の 10% 回復' } , guts: { name: '不屈', desc: '倒されるダメージを受けても、1 回だけ HP 1 で耐える' } };
 const DOGMA_RATE = 0.1;
 const MORALE_ATK = 1.4, MORALE_DEF = 1.3;
-const CARD_PASSIVE = { tadokoro: 'morale', suetsugu: 'dogma', yumiko: 'knife', yumiko2048: 'hold', zantetsu: 'guts' };
+const CARD_PASSIVE = { ghosteraser: 'haunt', yomi: 'seventh', tadokoro: 'morale', suetsugu: 'dogma', yumiko: 'knife', yumiko2048: 'hold', zantetsu: 'guts' };
 // レア度とレベルで強くなる: R +4% / SR +8% / SSR +12%、レベル 1 つにつき +2% (Lv15 で +28%)。
 // この強さなら、はじめのデッキでも SSR のデッキに 1〜2 割は勝てる (作戦と相性で逆転できる) ことをシミュレーションで確かめた。
 // カードの基本の強さは、同じレア度どうしの 1 対 1 で勝率がほぼ 50% になるよう調整してある
@@ -140,6 +147,14 @@ const CARD_LIST = [
   ['yhime', 'Y', '🎤', 'MR', 'wrap', 84, 17, 12, 14, 'deathsong'],
   ['keshigon', '要塞消しゴム ケシゴン', '🧱', 'MR', 'heavy', 230, 3, 40, 2, 'ironwall'], // MR: 高難易度クエスト「ケシゴン要塞」(2026-11-27 8:00〜) のクリア報酬。体力と防御がけた外れ・攻撃はほぼ 0
   ['zantetsu', '断罪カッター ザンテツ', '🗡️', 'MR', 'cut', 70, 40, 6, 15, 'zanmetsu'], // MR: 高難易度クエスト「断罪の刃」(2026-12-01 8:00〜) のクリア報酬。攻撃力がけた外れ・防御は低い・パッシブ「不屈」(1 回だけ HP 1 で耐える)
+  // ---- 2026-12-11 新シリーズ「学園の七不思議」: SR 2 体・SSR 4 体 (恒常) + MR ヨミ (高難易度クエスト「真夜中の学園」の報酬) ----
+  ['kagami', '合わせ鏡のコンパクト', '🪞', 'SR', 'wrap', 68, 17, 12, 12, 'mirror'],
+  ['ghosteraser', 'ゴースト消しゴム', '👻', 'SR', 'heavy', 64, 15, 12, 8, 'heal'], // パッシブ「おばけ」
+  ['jusannote', '呪いのノート', '📕', 'SSR', 'wrap', 66, 17, 12, 12, 'curse'],
+  ['chimebell', '午前0時のチャイム', '🔔', 'SSR', 'heavy', 68, 17, 12, 7, 'chime'],
+  ['stairruler', '十三階段の定規', '🪜', 'SSR', 'cut', 58, 17, 9, 15, 'stairs'],
+  ['portrait', '肖像画の絵筆', '🖼️', 'SSR', 'cut', 62, 18, 10, 13, 'glare'],
+  ['yomi', '七不思議の主 ヨミ', '🕯️', 'MR', 'wrap', 84, 18, 13, 12, 'mystery'], // MR: 高難易度クエスト「真夜中の学園」(2026-12-11 8:00〜) の報酬。パッシブ「七不思議の主」
   ['ando', 'プレジデントあんどう', '👔', 'MR', 'heavy', 96, 18, 15, 9, 'order'], // MR: 高難易度クエスト「社長室の決戦」のクリア報酬 (2026-11-22 12:00 から)。社長の万年筆。クエストのボスのときだけ「絶対権力」 // MR: 高難易度クエスト「Y降臨」のクリア報酬 (2026-11-22 8:00 から)。歌姫にあこがれる歌のへたなマイク。わざ「死の歌声─一方的な愛─」 // MR: 高難易度クエスト「大化の改新」のクリア報酬 (2026-11-20 23:30 から)。硯 (すずり) の皇子。かたくて攻撃もそこそこ
 ];
 // ガチャに出ないレア度 (クエストの報酬など) の能力の倍率
@@ -149,10 +164,11 @@ const CARDS = Object.fromEntries(CARD_LIST.map(([id, name, emoji, rarity, type, 
 const BY_RARITY = Object.fromEntries(Object.keys(RARITY).map((r) => [r, CARD_LIST.filter((c) => c[3] === r).map((c) => c[0])]));
 // ---------- 新キャラの登場日時 (この時刻より前は、ガチャにも図鑑にも出さない。端末にも送らない) ----------
 // テストのときは環境変数 CB_RELEASE_<ID> (ミリ秒の時刻) で上書きできる
-const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */, zantetsu: Date.parse('2026-12-01T08:00:00+09:00') }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
+const RELEASES = { scissors: Date.parse('2026-11-18T10:25:00+09:00'), star: Date.parse('2026-11-18T08:00:00+09:00'), tadokoro: Date.parse('2026-11-19T08:35:00+09:00'), raijin: Date.parse('2026-11-19T08:00:00+09:00'), watermid: Date.parse('2026-11-20T08:00:00+09:00'), nakanoooe: Date.parse('2026-11-20T23:30:00+09:00'), yhime: Date.parse('2026-11-22T08:00:00+09:00'), ando: Date.parse('2026-11-22T12:00:00+09:00'), suetsugu: Date.parse('2026-11-23T08:00:00+09:00'), yumiko: Date.parse('2026-11-24T13:15:00+09:00'), yumiko2048: Date.parse('2026-11-25T13:25:00+09:00') /* 11/26 8:00 の予定を利用者の希望で前倒し */, zantetsu: Date.parse('2026-12-01T08:00:00+09:00'), yomi: Date.parse('2026-12-11T08:00:00+09:00') }; // 疾風剣士ハサミ丸: 2026 年 11 月 18 日 午前 10 時 25 分 (日本時間)
 // まとめて追加したキャラ (1 体ずつではなく、まとめて 1 回だけお知らせする)
 const BULK_RELEASES = [
   { id: 'mega-2026-11', name: '新キャラ 50 体 大量追加', at: Date.parse('2026-11-19T23:30:00+09:00'), ids: ["crayon", "cutter", "sharpener", "binder", "envelope", "stamp", "inkpad", "clipboard", "highlighter", "brush", "palette", "calc", "notecard", "masking", "ballpen", "punch", "bookmark", "lead", "dust", "tapecut", "fudebako", "drafting", "colors", "sketch", "magnet", "whiteboard", "abacus", "inkbottle", "quill", "label", "gluestick", "calendar", "lamp", "clock", "setsquare", "origami", "seal", "diary", "sensu", "gem", "rainbowpen", "meteorruler", "sumiryu", "crystal", "gyokuji", "phoenix", "galaxy", "raimei", "hyoketsu", "sakura"] },
+  { id: 'gakuen-2026-12', name: '新シリーズ「学園の七不思議」', at: Date.parse('2026-12-11T08:00:00+09:00'), ids: ['kagami', 'ghosteraser', 'jusannote', 'chimebell', 'stairruler', 'portrait'] }, // SR 2・SSR 4 (恒常)
 ];
 for (const g of BULK_RELEASES) { const v = Number(process.env['CB_BULK_' + g.id.toUpperCase().replace(/-/g, '_')]); if (Number.isFinite(v) && v > 0) g.at = v; for (const id of g.ids) RELEASES[id] = g.at; }
 const BULK_IDS = new Set(BULK_RELEASES.flatMap((g) => g.ids));
@@ -210,6 +226,7 @@ function pricesNow(now = Date.now()) {
 // 1 体あたりの確率 = (そのレア度の本来の確率 ÷ そのレア度の種類数) × 倍率。上がった分だけ、ほかのレア度の確率が同じ割合で下がる
 // テストのときは環境変数 CB_RATEUP_START / CB_RATEUP_END (ミリ秒の時刻、END は 0 で終わりなし) で上書きできる
 const RATE_UPS = [
+  { name: '学園の七不思議 SSR 確率3倍', ids: ['jusannote', 'chimebell', 'stairruler', 'portrait'], mult: 3, start: Date.parse('2026-12-11T08:00:00+09:00'), end: Date.parse('2026-12-14T08:00:00+09:00') }, // 新シリーズの SSR 4 体
   { name: '恒常SSR 確率2倍', ids: ['gold', 'chalk', 'case'], mult: 2, start: Date.parse('2026-11-17T16:50:00+09:00'), end: Date.parse('2026-11-18T10:25:00+09:00') }, // 新キャラ (ハサミ丸) の登場で終わり、元の確率にもどる
 ];
 // ---------- ピックアップ (そのキャラ 1 体の確率を決まった % にする。ほかのキャラは元の確率のまま。ふえた分は、ほかのレア度が同じ割合で下がる) ----------
@@ -225,7 +242,7 @@ const PICKUPS = [
 if (Number(process.env.CB_PICKUP_START)) PICKUPS[0].start = Number(process.env.CB_PICKUP_START);
 if (Number(process.env.CB_PICKUP_END)) PICKUPS[0].end = Number(process.env.CB_PICKUP_END);
 const pickupsNow = (now = Date.now()) => PICKUPS.filter((x) => now >= x.start && (!x.end || now < x.end) && inGacha(x.id, now));
-if (process.env.CB_RATEUP_START) Object.assign(RATE_UPS[0], { start: Number(process.env.CB_RATEUP_START), end: Number(process.env.CB_RATEUP_END) || null });
+if (process.env.CB_RATEUP_START) Object.assign(RATE_UPS.find((r) => r.name === '恒常SSR 確率2倍'), /* テスト用の上書きは前からの確率アップだけ (新しい確率アップは変えない) */ { start: Number(process.env.CB_RATEUP_START), end: Number(process.env.CB_RATEUP_END) || null });
 const rateUpsNow = (now = Date.now()) => RATE_UPS.filter((x) => now >= x.start && (!x.end || now < x.end));
 const weightOf = (id, now = Date.now()) => rateUpsNow(now).reduce((w, x) => (x.ids.includes(id) ? w * x.mult : w), 1);
 // いまの確率 (%): レア度ごとと、1 体ごと
@@ -279,6 +296,14 @@ const IRONWALL_HEAL = 0.12; // ケシゴンのわざ「鉄壁」の回復
 const ZANMETSU_POWER = 2; // ザンテツのわざ「斬滅・一閃」
 // パッシブ「不屈」(ザンテツ): 倒されるダメージを受けても、1 回だけ HP 1 で耐える (こうげき・流星・毒。道連れ・相打ち・連れていかれるは別)
 const gutsSave = (c, dmg) => { if (c.passive !== 'guts' || c.gutsUsed || c.hp <= 1 || dmg < c.hp) return false; c.gutsUsed = true; return true; };
+// 学園の七不思議 (2026-12-11)
+const DOOM_TURNS = 3, DOOM_RATE = 0.4; // 呪い: かかったターンから数えて 3 ターン目の終わりに最大 HP の 40% (ガード無視)
+const CHIME_CD = 2, CHIME_MAX = 4;     // 午前0時のチャイム: 相手全員のわざの待ち時間 +2 (最大 4)
+const STAIRS = { base: 1.3, step: 0.3, max: 2.5 }; // 十三階段: 使うたびに威力が上がる
+const GLARE_DEF = 0.5, GLARE_POWER = 1.1;          // 肖像画の視線: 防御を半分 + 1.1 倍
+const SEVENTH_ATK = 1.3;                           // パッシブ「七不思議の主」: HP 半分以下で 1 回だけ目ざめる
+// 七番目の不思議: [名前, 重み]
+const MYSTERIES = [['動く人体模型', 20], ['音楽室のピアノ', 15], ['保健室のベッド', 17], ['十三階段', 17], ['呪いの鏡', 15], ['校長の肖像画', 11], ['七番目の不思議', 5]];
 const TAKEN_DMG = 3; // 連れていかれたカードが受けるダメージ (最大 HP の 300%)
 const HOLD_CHANCE = 0.5; // 2048年のユミコのパッシブ「もう離さない」: 倒した相手を連れていく確率
 const DIARY = { heal: 0.35, full: 0.4, fullMax: 1, power: 1.2 }; // 2048年のユミコの「あの子の日記」(ぶっ壊れ)
@@ -337,7 +362,9 @@ function resolveTurn(state, acts, rnd) {
   });
   // 2. ガード・バリア
   const skillOf = (p) => act[p].a === 'skill' ? sides[p].cards[sides[p].active].skill : null;
-  const guard = [0, 1].map((p) => act[p].a === 'guard' ? 0.4 : skillOf(p) === 'barrier' || skillOf(p) === 'ironwall' ? 0 : skillOf(p) === 'heal' ? 0.5 : 1);
+  const guard = [0, 1].map((p) => act[p].a === 'guard' ? 0.4 : skillOf(p) === 'barrier' || skillOf(p) === 'ironwall' || skillOf(p) === 'mirror' ? 0 : skillOf(p) === 'heal' ? 0.5 : 1);
+  const mirrorSide = new Set([0, 1].filter((p) => skillOf(p) === 'mirror')); // 合わせ鏡: このターン、場のカードへのこうげきを返す
+  const noDec = new Set(); // 午前0時のチャイムでふやした待ち時間は、このターンの終わりに減らさない
   // 3. 素早い順に行動 (同じなら乱数)
   const order = [0, 1].sort((x, y) => {
     const a = sides[x].cards[sides[x].active].spd, b = sides[y].cards[sides[y].active].spd;
@@ -354,6 +381,7 @@ function resolveTurn(state, acts, rnd) {
     const base = opt.pierce ? me.atk * power * 2 : me.atk * power * 2 - foe.def * 0.6; // 1 枚あたり 3〜4 回の攻撃で倒れるくらい
     let dmg = Math.max(1, Math.round(base * tm * (0.9 + rnd() * 0.2)));
     const g = bench ? 1 : guard[o];                                   // ガード・バリアが守るのは場に出ているカードだけ
+    const mirrored = !bench && !opt.pierce && !opt.typeless && mirrorSide.has(o) && foe.hp > 0, raw = dmg; // 合わせ鏡: 受けるはずだったダメージを返す
     if (!opt.pierce) dmg = Math.round(dmg * g);
     if (tyr) dmg = Math.max(1, Math.round(dmg * TYRANT_PIERCE)); // つらぬく: 絶対権力をつらぬく
     dmg = Math.min(dmg, foe.hp);
@@ -365,6 +393,17 @@ function resolveTurn(state, acts, rnd) {
     if (foe.hp > 0 && CARD_PASSIVE[me.id] === 'knife' && !immune(foe)) { const again = foe.poison > 0 && foe.bleed; foe.poison = POISON_TURNS; foe.bleed = true; if (!again) ev.push({ k: 'bleed', p: o, card: foe.name, by: me.name, bench }); } // パッシブ「ナイフ」: 失血 (毒と同じ)
     if (foe.hp <= 0 && foe.passive === 'hold' && me.hp > 0 && !(me.taken > 0) && rnd() < HOLD_CHANCE) { me.taken = 1; ev.push({ k: 'hold', p, card: me.name, by: foe.name }); } // パッシブ「もう離さない」: 倒した相手に「連れていかれる」印
     if (foe.hp <= 0) ev.push({ k: 'ko', p: o, card: foe.name, bench });
+    if (foe.hp <= 0 && foe.passive === 'haunt' && me.hp > 0 && !(me.doom > 0) && !immune(me)) { me.doom = DOOM_TURNS; ev.push({ k: 'haunt', p, card: me.name, by: foe.name, turns: DOOM_TURNS }); } // パッシブ「おばけ」: 倒した相手に呪い
+    if (mirrored && me.hp > 0) { // 合わせ鏡: 返したダメージ (無属性・ガード無視)
+      if (immune(me)) ev.push({ k: 'immune', p, card: me.name });
+      else {
+        let rd = Math.min(me.hp, raw); const gm = gutsSave(me, rd); if (gm) rd = me.hp - 1;
+        me.hp -= rd;
+        ev.push({ k: 'mirror', p: o, card: foe.name, target: me.name, dmg: rd });
+        if (gm) ev.push({ k: 'guts', p, card: me.name });
+        if (me.hp <= 0) { me.poison = 0; ev.push({ k: 'ko', p, card: me.name }); }
+      }
+    }
     if (wasLoved) { // 道連れ: 倒した側 (p) の場と控えの生きているカードから、ランダムで 1 枚を倒す
       loved.delete(me);
       const live = sides[p].cards.map((c, i) => [c, i]).filter(([c]) => c.hp > 0); /* 絶対権力 (あんどう) も道連れにできる */
@@ -373,6 +412,10 @@ function resolveTurn(state, acts, rnd) {
     }
     return dmg;
   };
+  // 呪い (呪いのノート・呪いの鏡): 相手の場のカードに。呪いがあるあいだはかけ直せない
+  const curseFoe = (p) => { const o = 1 - p, foe = sides[o].cards[sides[o].active]; if (foe.hp > 0 && !(foe.doom > 0) && !immune(foe)) { foe.doom = DOOM_TURNS; ev.push({ k: 'doomed', p: o, card: foe.name, turns: DOOM_TURNS }); } };
+  // 肖像画の視線: 相手の場のカードの防御を半分 (1 枚 1 回)
+  const glareFoe = (p) => { const o = 1 - p, foe = sides[o].cards[sides[o].active]; if (foe.hp > 0 && !foe.glared) { const from = foe.def; foe.def = Math.max(1, Math.round(foe.def * GLARE_DEF)); foe.glared = true; ev.push({ k: 'glare', p: o, card: foe.name, from, to: foe.def }); } else if (foe.hp > 0) ev.push({ k: 'glare', p: o, card: foe.name, from: null, to: null }); };
   // 行動できなくする わざ (野獣の眼光) を相手より先に使ったら、相手はそのターンもう動けない (こうげき・わざができない。ガードと交代はそのまま)
   const stunNow = new Set(), acted = new Set();
   for (const p of order) {
@@ -396,7 +439,35 @@ function resolveTurn(state, acts, rnd) {
         const o = 1 - p, got = [], act0 = sides[o].active;
         sides[o].cards.forEach((c, i) => { if (c.hp > 0) { hit(p, i === act0 ? SWEEP_ACTIVE : SWEEP_BENCH, { target: i, typeless: true }); if (c.hp > 0) { c.poison = POISON_TURNS; c.bleed = false; got.push(c.name); } } });
         if (got.length) ev.push({ k: 'poisoned', p: o, cards: got });
-      } else if (me.skill === 'zanmetsu') hit(p, ZANMETSU_POWER, { pierce: true, typeless: true }); // 斬滅・一閃: ガードと防御を無視して 2 倍の無属性こうげき
+      } else if (me.skill === 'mirror') { /* 合わせ鏡: このターンの守り (上の guard と hit の mirrored) */ }
+      else if (me.skill === 'curse') { hit(p, 1); curseFoe(p); } // 呪いのノート
+      else if (me.skill === 'chime') { // 午前0時のチャイム: 1.0 倍のこうげき + 相手全員のわざの待ち時間 +2
+        hit(p, 1);
+        const got = [];
+        sides[1 - p].cards.forEach((c) => { if (c.hp > 0) { c.cd = Math.min(CHIME_MAX, (c.cd || 0) + CHIME_CD); noDec.add(c); got.push(c.name); } });
+        if (got.length) ev.push({ k: 'chime', p, card: me.name, cards: got, turns: CHIME_CD });
+      }
+      else if (me.skill === 'stairs') { // 十三階段: 使うたびに威力が上がる
+        const power = Math.min(STAIRS.max, STAIRS.base + STAIRS.step * (me.stairs || 0));
+        me.stairs = (me.stairs || 0) + 1;
+        ev.push({ k: 'stairs', p, card: me.name, step: me.stairs, power: Math.round(power * 10) / 10 });
+        hit(p, power);
+      }
+      else if (me.skill === 'glare') { glareFoe(p); hit(p, GLARE_POWER); } // 肖像画の視線
+      else if (me.skill === 'mystery') { // 七番目の不思議: 七不思議のどれかが起こる
+        let u = rnd() * MYSTERIES.reduce((a, m) => a + m[1], 0), n = 0;
+        for (; n < MYSTERIES.length - 1; n++) { u -= MYSTERIES[n][1]; if (u < 0) break; }
+        ev.push({ k: 'mystery', p, card: me.name, n, name: MYSTERIES[n][0] });
+        const o = 1 - p, foe = sides[o].cards[sides[o].active];
+        if (n === 0) hit(p, 2);
+        else if (n === 1) { hit(p, 0.8); if (foe.hp > 0) { if (!acted.has(o)) stunNow.add(o); else foe.flinch = 2; foe.sleep = true; ev.push({ k: 'flinched', p: o, card: foe.name, sleep: true, now: !acted.has(o) }); } }
+        else if (n === 2) { const healed = []; sides[p].cards.forEach((c) => { if (c.hp <= 0) return; const h = Math.min(c.maxHp - c.hp, Math.round(c.maxHp * 0.25)); c.hp += h; healed.push({ card: c.name, amount: h }); }); ev.push({ k: 'bed', p, healed }); }
+        else if (n === 3) { const a0 = sides[o].active; sides[o].cards.forEach((c, i) => { if (c.hp > 0) hit(p, i === a0 ? 1.1 : 0.6, { target: i, typeless: true }); }); }
+        else if (n === 4) { hit(p, 1); curseFoe(p); }
+        else if (n === 5) { glareFoe(p); hit(p, GLARE_POWER); }
+        else hit(p, 2.6, { typeless: true });
+      }
+      else if (me.skill === 'zanmetsu') hit(p, ZANMETSU_POWER, { pierce: true, typeless: true }); // 斬滅・一閃: ガードと防御を無視して 2 倍の無属性こうげき
       else if (me.skill === 'thunder') hit(p, THUNDER_POWER, { typeless: true }); // 落雷: 2.3 倍の無属性こうげき
       else if (me.skill === 'sermon') { // 説教: 相手の場のカードの攻撃力を 0.6 倍 (1 枚につき 1 回) + 味方全員の毒を治す
         const o = 1 - p, foe = sides[o].cards[sides[o].active];
@@ -414,6 +485,8 @@ function resolveTurn(state, acts, rnd) {
           if (c.poison > 0) { c.poison = 0; got.push('毒'); }
           if (c.flinch) { c.flinch = 0; got.push(c.sleep ? '眠り' : '怯み'); } c.sleep = false;
           if (c.scolded) { c.atk = Math.round(c.atk / SERMON_ATK); c.scolded = false; got.push('攻撃ダウン'); } // 説教の分をもどす (また説教されることはある)
+          if (c.doom > 0) { c.doom = 0; got.push('呪い'); }
+          if (c.glared) { c.def = Math.round(c.def / GLARE_DEF); c.glared = false; got.push('防御ダウン'); }
           if (got.length) fixed.push({ card: c.name, what: got });
         });
         const meteor = !!sides[p].meteor; if (meteor) { sides[p].meteor = null; }
@@ -430,7 +503,7 @@ function resolveTurn(state, acts, rnd) {
       }
       else if (me.skill === 'diary') { // あの子の日記: 味方全員を 35% 回復して状態異常を治す → 相手の場のカードに 1.2 倍のこうげき。HP 40% 以下なら自分は全回復 (1 回だけ)
         const low = me.hp <= me.maxHp * DIARY.full && (me.diaryFull || 0) < DIARY.fullMax, healed = [];
-        sides[p].cards.forEach((c) => { if (c.hp <= 0) return; const h = Math.min(c.maxHp - c.hp, Math.round(c.maxHp * DIARY.heal)); c.hp += h; c.poison = 0; c.bleed = false; if (c.flinch) c.flinch = 0; c.sleep = false; healed.push({ card: c.name, amount: h }); });
+        sides[p].cards.forEach((c) => { if (c.hp <= 0) return; const h = Math.min(c.maxHp - c.hp, Math.round(c.maxHp * DIARY.heal)); c.hp += h; c.poison = 0; c.bleed = false; c.doom = 0; if (c.flinch) c.flinch = 0; c.sleep = false; healed.push({ card: c.name, amount: h }); });
         ev.push({ k: 'diary', p, card: me.name, healed });
         if (low) { me.diaryFull = (me.diaryFull || 0) + 1; const h = me.maxHp - me.hp; me.hp = me.maxHp; ev.push({ k: 'diaryfull', p, card: me.name, amount: h }); }
         hit(p, DIARY.power);
@@ -489,6 +562,18 @@ function resolveTurn(state, acts, rnd) {
       if (c.hp <= 0) { c.poison = 0; ev.push({ k: 'ko', p, card: c.name, bench: i !== sides[p].active }); }
     });
   });
+  // 4.1 呪い: かかったターンから数えて 3 ターン目の終わりに、最大 HP の 40% のダメージ (ガード無視・控えでも)
+  [0, 1].forEach((p) => sides[p].cards.forEach((c, i) => {
+    if (!(c.doom > 0) || c.hp <= 0) return;
+    c.doom--;
+    if (c.doom > 0) return ev.push({ k: 'doomwait', p, card: c.name, left: c.doom, bench: i !== sides[p].active });
+    if (immune(c)) return ev.push({ k: 'immune', p, card: c.name });
+    let dmg = Math.min(c.hp, Math.max(1, Math.round(c.maxHp * DOOM_RATE))); const gd = gutsSave(c, dmg); if (gd) dmg = c.hp - 1;
+    c.hp -= dmg;
+    ev.push({ k: 'doom', p, card: c.name, dmg, bench: i !== sides[p].active });
+    if (gd) ev.push({ k: 'guts', p, card: c.name, bench: i !== sides[p].active });
+    if (c.hp <= 0) { c.poison = 0; ev.push({ k: 'ko', p, card: c.name, bench: i !== sides[p].active }); }
+  }));
   // 4.2 パッシブ「もう離さない」: 「連れていかれる」印のカードは、印がついた次のターンの終わりに倒れる (絶対権力に関係なく)
   [0, 1].forEach((p) => sides[p].cards.forEach((c, i) => {
     if (!(c.taken > 0) || c.hp <= 0) return;
@@ -516,10 +601,23 @@ function resolveTurn(state, acts, rnd) {
       if (up.length) ev.push({ k: 'morale', p, card: c.name, cards: up.map((x) => x.name) });
     });
   });
+  // 4.6 パッシブ「七不思議の主」: HP が半分以下になると 1 回だけ目ざめる (状態異常・デバフを治して攻撃 1.3 倍)
+  [0, 1].forEach((p) => sides[p].cards.forEach((c) => {
+    if (c.passive !== 'seventh' || c.awoke || c.hp <= 0 || c.hp > c.maxHp * 0.5) return;
+    c.awoke = true;
+    const cured = [];
+    if (c.poison > 0) { c.poison = 0; c.bleed = false; cured.push('毒'); }
+    if (c.doom > 0) { c.doom = 0; cured.push('呪い'); }
+    if (c.flinch) { c.flinch = 0; cured.push(c.sleep ? '眠り' : '怯み'); } c.sleep = false;
+    if (c.scolded) { c.atk = Math.round(c.atk / SERMON_ATK); c.scolded = false; cured.push('攻撃ダウン'); }
+    if (c.glared) { c.def = Math.round(c.def / GLARE_DEF); c.glared = false; cured.push('防御ダウン'); }
+    c.atk = Math.round(c.atk * SEVENTH_ATK);
+    ev.push({ k: 'awaken', p, card: c.name, cured });
+  }));
   // 5. わざの待ち時間を減らし、倒れたカードは次のカードに交代
   [0, 1].forEach((p) => {
     const s = sides[p];
-    s.cards.forEach((c) => { if (c.cd > 0 && !usedSkill.has(c)) c.cd--; if (c.flinch > 0) c.flinch--; if (!c.flinch) c.sleep = false; });
+    s.cards.forEach((c) => { if (c.cd > 0 && !usedSkill.has(c) && !noDec.has(c)) c.cd--; if (c.flinch > 0) c.flinch--; if (!c.flinch) c.sleep = false; });
     if (s.cards[s.active].hp <= 0) { const next = s.cards.findIndex((c) => c.hp > 0); if (next >= 0) { s.active = next; ev.push({ k: 'switch', p, card: s.cards[next].name, forced: true }); } }
   });
   state.turn++;
@@ -538,7 +636,7 @@ function cpuAct(state, p, rnd) {
   const s = state.sides[p], me = s.cards[s.active], foe = state.sides[1 - p].cards[state.sides[1 - p].active];
   const meteorLeft = state.sides[1 - p].meteor?.left || 0;
   const sermonUseful = !foe.scolded || s.cards.some((c) => c.hp > 0 && c.poison > 0);
-  if (me.cd === 0 && !(me.sealed > 0) && (me.skill !== 'heal' || me.hp < me.maxHp * 0.55) && (me.skill !== 'starlight' || meteorLeft <= 1) && (me.skill !== 'sermon' || sermonUseful) && rnd() < 0.8) return { a: 'skill' };
+  if (me.cd === 0 && !(me.sealed > 0) && (me.skill !== 'heal' || me.hp < me.maxHp * 0.55) && (me.skill !== 'starlight' || meteorLeft <= 1) && (me.skill !== 'sermon' || sermonUseful) && (me.skill !== 'glare' || !foe.glared) && (me.skill !== 'curse' || !(foe.doom > 0)) && rnd() < 0.8) return { a: 'skill' };
   if (typeMult(foe.type, me.type) > 1 && rnd() < 0.5) {
     const i = s.cards.findIndex((c, k) => k !== s.active && c.hp > c.maxHp * 0.4 && typeMult(c.type, foe.type) >= 1);
     if (i >= 0) return { a: 'switch', i };
@@ -666,7 +764,7 @@ function monCardBase(m) {
   return { rarity, limited, type: MONCARD_TYPE[m.type] || 'cut', skill: MONCARD_SKILL[m.type] || 'power', hp: st('hp'), atk: st('atk'), def: st('def'), spd: st('spd') };
 }
 // キャラ専用のわざ (馬には付けない): 疾風斬り = 疾風剣士ハサミ丸、スターライトマーチ = 星キャンディー
-const EXCLUSIVE_SKILLS = ['sweep', 'starlight', 'venom', 'thunder', 'sermon', 'taika', 'dna', 'deathsong', 'order', 'buchigire', 'diary', 'ironwall', 'zanmetsu'];
+const EXCLUSIVE_SKILLS = ['mirror', 'curse', 'chime', 'stairs', 'glare', 'mystery', 'sweep', 'starlight', 'venom', 'thunder', 'sermon', 'taika', 'dna', 'deathsong', 'order', 'buchigire', 'diary', 'ironwall', 'zanmetsu'];
 // すでに専用わざが付いてしまった馬は、ふつうのわざ (ランダム) に付け直す (起動時に 1 回だけ。能力はそのまま)
 const HORSE_SKILL_FIX = `UPDATE card_horses SET skill = CASE abs(random()) % 5 WHEN 0 THEN 'power' WHEN 1 THEN 'pierce' WHEN 2 THEN 'drain' WHEN 3 THEN 'heal' ELSE 'barrier' END
   WHERE skill IN ('sweep', 'starlight');`;
@@ -777,6 +875,15 @@ const QUESTS = [
     enemy: [['keshigon', 20], ['gyokuji', 20], ['chalk', 20]],
     titles: { 1: '要塞最速攻略🧱', 2: '要塞準最速攻略🧱' },
     start: Date.parse('2026-11-27T08:00:00+09:00'), end: Date.parse('2026-12-01T08:00:00+09:00') },
+  { id: 'yomi-2026', name: '真夜中の学園', boss: '七不思議の主 ヨミ', emoji: '🕯️', reward: 'yomi', bg: 'gakuen', hard: true, boost: 1.401, /* tune_oni quest:yomi-2026: Lv18 で勝率 26.6% */ // boost は tune_oni quest:yomi-2026 の結果
+    award: '午前0時の鐘が鳴りやんだ…七不思議は、ひとつ残らず解き明かされた🕯️',
+    hint: '🕯️ 何が起こるかわからない「七番目の不思議」と、HP 半分で目ざめる「七不思議の主」',
+    pr: 'ボスの七不思議の主 ヨミは、わざ「七番目の不思議」で学園の七不思議のどれかを起こす。2 倍のこうげき・眠り・回復・全体こうげき・呪い・防御ダウン…そしてまれに、本当の「七番目」(2.6 倍の無属性)。さらに HP が半分になると「七不思議の主」として目ざめ、状態異常を治して攻撃 1.3 倍！',
+    text: '夜の学園に鳴りひびく、午前 0 時のチャイム。消えたはずの七不思議が、文房具たちを闇へ引きこむ。その中心にいるのは、ろうそくの灯をまとった少女「ヨミ」。勝てば MR「七不思議の主 ヨミ」が仲間に！',
+    tip: '敵は ヨミ (つつむ)・呪いのノート (つつむ)・午前0時のチャイム (おもい)。✂️きる が 2 体に有利。ヨミは HP が半分を切ると攻撃 1.3 倍になるので、半分を切ったら一気にたたみかけよう。呪いのノートの「呪い」は 3 ターン目に最大 HP の 40% — 呪われたら交代してもダメージは消えないので、大化の改新・あの子の日記で消すか、倒される前に決着を。チャイムでわざの待ち時間がのびるので、わざは早めに。',
+    enemy: [['yomi', 20], ['jusannote', 20], ['chimebell', 20]],
+    titles: { 1: '真夜中の探偵🕯️', 2: '真夜中の助手🕯️' },
+    start: Date.parse('2026-12-11T08:00:00+09:00'), end: Date.parse('2026-12-15T08:00:00+09:00') },
   { id: 'zantetsu-2026', name: '断罪の刃', boss: '断罪カッター ザンテツ', emoji: '🗡️', reward: 'zantetsu', bg: 'zanba', hard: true, boost: 0.727, // tune_oni quest:zantetsu-2026 (2026-12-02 測定: Lv18 の SSR・MR で勝率 26.7%)
     award: '断罪の刃、ついに折れる…！🗡️🗡️🗡️',
     hint: '⚔️ 攻撃力お化け！ 一撃で倒されても「不屈」で 1 回耐える',
@@ -805,7 +912,7 @@ CREATE TABLE card_quests (
 );
 `;
 const START_COINS = 1000, DAILY_COINS = 300;
-const REWARD = { easy: { win: 20, lose: 5 }, cpu: { win: 30, lose: 10 }, oni: { win: 40, lose: 10 }, random: { win: 100, lose: 30 }, room: { win: 50, lose: 20 } };
+const REWARD = { easy: { win: 20, lose: 5 }, cpu: { win: 30, lose: 10 }, oni: { win: 40, lose: 10 }, random: { win: 100, lose: 30 }, room: { win: 50, lose: 20 }, tower: { win: 10, lose: 5 } }; // 塔は、はじめてクリアした階の報酬が別にある (cards-v2.js)
 // ---------- CPU 戦「鬼難」: 決まった 5 種類のデッキ ----------
 // どのデッキも「Lv18 の SSR・MR でそろえたデッキ」で、先を読むプレイヤーが戦って勝率 25% くらいになるよう、
 // シミュレーションで boost (能力の倍率) を決めた (tools/tune_oni.js)。CPU は先を読む強い CPU
@@ -909,13 +1016,26 @@ function install(app, ctx) {
   const levelOfRow = (r) => Math.min(DUP_MAX_LEVEL, r.count + r.lv_bonus) + Math.min(MAX_LEVEL - DUP_MAX_LEVEL, r.lv_high || 0);
   const owned = (uid) => Object.fromEntries(db.prepare('SELECT card_id, count, lv_bonus, lv_high FROM card_owned WHERE user_id = ?').all(uid).map((r) => [r.card_id, levelOfRow(r)]));
   const deckStats = (uid) => { const p = player(uid), o = owned(uid); return JSON.parse(p.deck).map((id) => cardStats(uid, id, o) || statsOf(STARTER[0], 1)); };
+  let v2 = null; // cards-v2.js (下で用意する)
   function me(uid) {
     const p = player(uid), o = owned(uid);
     return { coins: p.coins, pity: p.pity, deck: JSON.parse(p.deck), owned: o, ur: urOf(uid), lr: lrOf(uid), lrCount: lrCountOf(uid), lrNeed: Object.fromEntries(Object.keys(lrCountOf(uid)).map((id) => [id, lrNeed(id)])), horses: horsesOwned(uid).map(horseStats), monsters: monCardsOwned(uid).map(monCardStats), horseReady: horsesLeft(uid) > 0, horseLeft: horsesLeft(uid), horsesPerDay: HORSES_PER_DAY,
       rating: p.rating, wins: p.wins, losses: p.losses, draws: p.draws, scrolls: p.scrolls,
       quests: questsNow().map((q) => ({ id: q.id, name: q.name, emoji: q.emoji, end: q.end, reward: q.reward, hard: !!q.hard, cleared: clearedOf(uid).has(q.id) })),
-      prices: pricesNow(), dailyReady: p.daily_day !== jstDay(), rewardsLeft: REWARDS_PER_DAY - (p.reward_day === jstDay() ? p.reward_count : 0) };
+      prices: pricesNow(), dailyReady: p.daily_day !== jstDay(), rewardsLeft: REWARDS_PER_DAY - (p.reward_day === jstDay() ? p.reward_count : 0),
+      medals: p.medals || 0, bestRating: Math.max(p.best_rating || 0, p.rating), tier: v2.tierOf(p.rating), decks: v2.decksOf(uid), missionsReady: v2.claimable(uid) };
   }
+
+  // デッキに使えるか (持っているカードを、ちがうもの 3 枚)
+  const validDeck = (uid, d) => { const o = owned(uid); return Array.isArray(d) && d.length === 3 && new Set(d).size === 3 && d.every((id) => typeof id === 'string' && (id.startsWith('h:') || id.startsWith('m:') ? !!cardStats(uid, id, o) : !!o[id])); };
+  // カードを 1 枚ふやす (メダル交換所)。ガチャと同じく、昇格しきっていればレベルアップ書に変える
+  const addCopy = (uid, id) => {
+    const n0 = copiesOf(uid)[id] || 0;
+    if (dupMaxed(id, n0)) { db.prepare('UPDATE card_players SET scrolls = scrolls + ? WHERE user_id = ?').run(UR_DUP_SCROLLS, uid); return { ...statsOf(id, owned(uid)[id] || 1, promoOf(uid, id)), converted: UR_DUP_SCROLLS }; }
+    db.prepare('INSERT INTO card_owned (user_id, card_id, count) VALUES (?, ?, 1) ON CONFLICT(user_id, card_id) DO UPDATE SET count = count + 1').run(uid, id);
+    return { ...statsOf(id, owned(uid)[id] || 1, promoOf(uid, id)), copies: n0 + 1, isNew: n0 === 0 };
+  };
+  v2 = V2.install(app, { db, requireAuth, rateLimit, CARD_LIST, CARDS, SKILLS, CARD_PASSIVE, PASSIVES, isReleased, isFes, GACHA_ENDS, QUESTS, questsNow, MAX_LEVEL, statsOf, player, owned, me, userView, validDeck, addCopy });
 
   // カードの一覧・排出率 (誰でも見られる)
   app.get('/api/cards/catalog', (req, res) => res.json({
@@ -930,7 +1050,7 @@ function install(app, ctx) {
     pickups: pickupsNow().map((x) => ({ name: x.name, id: x.id, rate: x.rate, end: x.end })),
     trials: trialsNow(req.user?.username).map((t) => ({ id: t.id, name: CARDS[t.id].name })),
     rateUps: rateUpsNow().map((x) => ({ name: x.name, ids: x.ids.filter((id) => isReleased(id)), mult: x.mult, end: x.end })), types: TYPES, beats: BEATS,
-    urPromote: UR_PROMOTE, lrPromote: { copies: LR_PROMOTE.copies, bonus: Math.round((LR_PROMOTE.mult - 1) * 100) }, fesLr: { copies: FES_LR.copies, ids: FES_LIMITED.filter((id) => isReleased(id)) }, urDupScrolls: UR_DUP_SCROLLS, scrollReward: SCROLL_REWARD, hardQuestScrolls: HARD_QUEST_SCROLLS, coinsPerScroll: COINS_PER_SCROLL, scrollMinTurns: SCROLL_MIN_TURNS, pullCost: pricesNow().pull, tenCost: pricesNow().ten, sale: pricesNow().sale, pity: PITY, urBonus: Math.round((UR_MULT - 1) * 100), horseUrChance: HORSE_UR_CHANCE, levelBonus: LEVEL_BONUS, rarityBonus: Object.fromEntries(Object.entries({ ...RARITY, ...EXTRA_RARITY }).map(([k, v]) => [k, Math.round((v.mult - 1) * 100)])), dailyCoins: DAILY_COINS, maxLevel: MAX_LEVEL, dupMaxLevel: DUP_MAX_LEVEL, highLevelCost: HIGH_LEVEL_COST, reward: REWARD, rewardsPerDay: REWARDS_PER_DAY,
+    urPromote: UR_PROMOTE, lrPromote: { copies: LR_PROMOTE.copies, bonus: Math.round((LR_PROMOTE.mult - 1) * 100) }, fesLr: { copies: FES_LR.copies, ids: FES_LIMITED.filter((id) => isReleased(id)) }, urDupScrolls: UR_DUP_SCROLLS, scrollReward: SCROLL_REWARD, hardQuestScrolls: HARD_QUEST_SCROLLS, coinsPerScroll: COINS_PER_SCROLL, scrollMinTurns: SCROLL_MIN_TURNS, pullCost: pricesNow().pull, tenCost: pricesNow().ten, sale: pricesNow().sale, pity: PITY, urBonus: Math.round((UR_MULT - 1) * 100), horseUrChance: HORSE_UR_CHANCE, levelBonus: LEVEL_BONUS, rarityBonus: Object.fromEntries(Object.entries({ ...RARITY, ...EXTRA_RARITY }).map(([k, v]) => [k, Math.round((v.mult - 1) * 100)])), dailyCoins: DAILY_COINS, stamps: V2.STAMPS, tiers: v2.TIERS, towerFloors: V2.TOWER_FLOORS, maxLevel: MAX_LEVEL, dupMaxLevel: DUP_MAX_LEVEL, highLevelCost: HIGH_LEVEL_COST, reward: REWARD, rewardsPerDay: REWARDS_PER_DAY,
   }));
   app.get('/api/cards/me', requireAuth, (req, res) => res.json(me(req.user.id)));
   // サイドストーリー (限定キャラ・MR)。読めない話は題名と条件だけ送り、本文は送らない
@@ -995,6 +1115,7 @@ function install(app, ctx) {
       seen[c.id] = lv;
       return { ...statsOf(c.id, lv, ur), level: lv, copies: n, isNew: prev === 0, levelUp: prev > 0 && prev < DUP_MAX_LEVEL, urUp: !!ur && n === UR_PROMOTE.copies, ...(lrNeed(c.id) ? { lrNeed: lrNeed(c.id) } : {}), lrUp: lr && n === lrNeed(c.id) };
     });
+    try { v2.onGacha(req.user.id, n); } catch (e) { console.error('[cards] v2 ガチャの集計に失敗', e); }
     if (results.some((c) => c.converted)) console.log(`[cards] @${req.user.username} UR のダブりをレベルアップ書に変換: ${results.filter((c) => c.converted).length} 枚`);
     if (results.some((c) => c.lrUp)) console.log(`[cards] @${req.user.username} LR に昇格 (新凸): ${results.filter((c) => c.lrUp).map((c) => c.id).join(',')}`);
     if (results.some((c) => c.urUp)) console.log(`[cards] @${req.user.username} UR に昇格: ${results.filter((c) => c.urUp).map((c) => c.id).join(',')}`);
@@ -1115,8 +1236,8 @@ function install(app, ctx) {
 
   // デッキ (持っているカード 3 枚。同じカードは 1 枚まで)
   app.put('/api/cards/deck', requireAuth, writeLimit, (req, res) => {
-    const d = req.body?.deck, o = owned(req.user.id);
-    if (!Array.isArray(d) || d.length !== 3 || new Set(d).size !== 3 || !d.every((id) => typeof id === 'string' && (id.startsWith('h:') || id.startsWith('m:') ? !!cardStats(req.user.id, id, o) : o[id]))) return res.status(400).json({ error: '持っているカードを、ちがうもの 3 枚えらんでください' });
+    const d = req.body?.deck;
+    if (!validDeck(req.user.id, d)) return res.status(400).json({ error: '持っているカードを、ちがうもの 3 枚えらんでください' });
     db.prepare('UPDATE card_players SET deck = ? WHERE user_id = ?').run(JSON.stringify(d), req.user.id);
     res.json(me(req.user.id));
   });
@@ -1155,11 +1276,11 @@ function install(app, ctx) {
   app.get('/api/cards/ranking', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => {
     const rows = db.prepare('SELECT user_id, rating, wins, losses, draws FROM card_players WHERE wins + losses + draws > 0 ORDER BY rating DESC, wins DESC LIMIT 50').all();
     let rank = 0, last = null;
-    const top = rows.map((r, i) => { if (r.rating !== last) { rank = i + 1; last = r.rating; } return { rank, rating: r.rating, wins: r.wins, losses: r.losses, draws: r.draws, user: userView(r.user_id) }; }).filter((x) => x.user);
+    const top = rows.map((r, i) => { if (r.rating !== last) { rank = i + 1; last = r.rating; } return { rank, rating: r.rating, tier: v2.tierOf(r.rating), wins: r.wins, losses: r.losses, draws: r.draws, user: userView(r.user_id) }; }).filter((x) => x.user);
     let mine = null;
     if (req.user) {
       const p = qPlayer.get(req.user.id);
-      if (p && p.wins + p.losses + p.draws > 0) mine = { rank: db.prepare('SELECT COUNT(*) AS n FROM card_players WHERE wins + losses + draws > 0 AND rating > ?').get(p.rating).n + 1, rating: p.rating, wins: p.wins, losses: p.losses, draws: p.draws, user: userView(req.user.id) };
+      if (p && p.wins + p.losses + p.draws > 0) mine = { rank: db.prepare('SELECT COUNT(*) AS n FROM card_players WHERE wins + losses + draws > 0 AND rating > ?').get(p.rating).n + 1, rating: p.rating, tier: v2.tierOf(p.rating), wins: p.wins, losses: p.losses, draws: p.draws, user: userView(req.user.id) };
     }
     res.json({ top, me: mine });
   });
@@ -1175,15 +1296,16 @@ function install(app, ctx) {
 
   const publicState = (b) => ({ turn: b.state.turn, sides: b.state.sides.map((s) => ({ active: s.active, meteor: s.meteor ? s.meteor.left : 0, cards: s.cards.map((c) => ({ ...c })) })) });
   function startBattle(mode, uids, quest = null, oni = null, extra = {}) {
-    const cpuView = quest ? { id: 0, username: 'quest', displayName: quest.boss, avatar: { kind: 'emoji', emoji: quest.emoji, color: '#3b2f8f' } }
+    const cpuView = extra.cpuView ? extra.cpuView : quest ? { id: 0, username: 'quest', displayName: quest.boss, avatar: { kind: 'emoji', emoji: quest.emoji, color: '#3b2f8f' } }
       : oni ? { id: 0, username: 'oni', displayName: `鬼難CPU・${oni.name}`, avatar: { kind: 'emoji', emoji: '👹', color: '#a61e1e' } }
       : mode === 'easy' ? { id: 0, username: 'cpu', displayName: 'CPU (かんたん)', avatar: { kind: 'emoji', emoji: '🐣', color: '#2f9e44' } }
       : { id: 0, username: 'cpu', displayName: 'CPU', avatar: { kind: 'emoji', emoji: '🤖', color: '#64748b' } };
     const b = { id: crypto.randomBytes(8).toString('hex'), mode, uids, quest, oni, acts: [null, null], timer: null, deadline: 0, left: [null, null], ended: false,
-      players: uids.map((u) => (u ? userView(u) : cpuView)),
-      state: { turn: 0, winner: null, ...(quest?.timeupLose ? { timeupWinner: uids.findIndex((u) => !u) } : {}), sides: uids.map((u) => newSide(u ? (extra.trialDeck || deckStats(u).map((c) => questBonus(quest, c))) : extra.trialFoe ? extra.trialFoe : quest ? questEnemyStats(quest) : oni ? oniDeckStats(oni) : mode === 'easy' ? easyDeck(uids[0]) : cpuDeck(uids[0]))) } };
+      extra: { tower: extra.tower || null, smart: !!extra.smart }, stats: [{ skills: 0, kos: 0 }, { skills: 0, kos: 0 }], stampAt: [0, 0],
+      players: uids.map((u) => (u ? { ...userView(u), cbTier: v2.tierOf(player(u).rating) } : cpuView)),
+      state: { turn: 0, winner: null, ...(quest?.timeupLose ? { timeupWinner: uids.findIndex((u) => !u) } : {}), sides: uids.map((u) => newSide(u ? (extra.trialDeck || deckStats(u).map((c) => questBonus(quest, c))) : extra.foeDeck ? extra.foeDeck : extra.trialFoe ? extra.trialFoe : quest ? questEnemyStats(quest) : oni ? oniDeckStats(oni) : mode === 'easy' ? easyDeck(uids[0]) : cpuDeck(uids[0]))) } };
     const items = quest?.hard ? { list: Object.entries(ITEMS).map(([id, x]) => ({ id, ...x })), from: quest.start + ITEMS_AFTER } : null;
-    const { trialDeck, trialFoe, ...sendExtra } = extra; // お試しのデッキは送らない (state で送る)
+    const { trialDeck, trialFoe, foeDeck, cpuView: _cv, smart: _sm, ...sendExtra } = extra; // お試し・塔のデッキは送らない (state で送る)
     uids.forEach((u, i) => { if (u) { battleOf.set(u, b); send(u, { t: 'start', mode, ...sendExtra, ...(items ? { items, coins: player(u).coins } : {}), quest: quest ? { id: quest.id, name: quest.name, emoji: quest.emoji, bg: quest.bg || null, hard: !!quest.hard } : null, oni: oni ? { id: oni.id, name: oni.name } : null, you: i, players: b.players, state: publicState(b) }); } });
     nextTurn(b);
     return b;
@@ -1210,7 +1332,7 @@ function install(app, ctx) {
   function nextTurn(b) {
     if (b.ended) return;
     b.acts = [null, null];
-    if (!b.uids[1]) b.acts[1] = (b.mode === 'quest' && !b.quest.hard) || b.mode === 'easy' ? cpuAct(b.state, 1, rnd) : smartAct(b.state, 1, rnd); // ふつう・鬼難は先を読む強い CPU (かんたん・クエストの敵は素直な CPU)
+    if (!b.uids[1]) b.acts[1] = (b.mode === 'quest' && !b.quest.hard) || b.mode === 'easy' || (b.mode === 'tower' && !b.extra.smart) ? cpuAct(b.state, 1, rnd) : smartAct(b.state, 1, rnd); // ふつう・鬼難は先を読む強い CPU (かんたん・クエストの敵は素直な CPU)
     b.deadline = Date.now() + TURN_MS;
     b.uids.forEach((u) => u && send(u, { t: 'turn', turn: b.state.turn + 1, deadline: b.deadline, ms: TURN_MS, state: publicState(b) }));
     clearTimeout(b.timer);
@@ -1220,6 +1342,7 @@ function install(app, ctx) {
     if (b.ended) return;
     clearTimeout(b.timer);
     const events = resolveTurn(b.state, b.acts, rnd);
+    for (const e of events) { if (e.k === 'skill' && b.stats[e.p]) b.stats[e.p].skills++; if (e.k === 'ko' && b.stats[1 - e.p]) b.stats[1 - e.p].kos++; } // ミッション用 (わざの回数・たおした数)
     b.uids.forEach((u) => u && send(u, { t: 'result', events, state: publicState(b) }));
     if (b.state.winner !== null) return finish(b, b.state.winner);
     nextTurn(b);
@@ -1255,7 +1378,6 @@ function install(app, ctx) {
       return;
     }
     const deckOf = (i) => (b.uids[i] ? JSON.stringify(b.state.sides[i].cards.map((c) => c.id)) : null);
-    db.prepare('INSERT INTO card_battles (mode, p1, p2, winner, turns, created_at, d1, d2) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(b.mode, b.uids[0], b.uids[1] || null, winner, b.state.turn, Date.now(), deckOf(0), deckOf(1));
     // レート (ランダム対戦だけ)
     let delta = [0, 0];
     if (b.mode === 'random') {
@@ -1263,12 +1385,15 @@ function install(app, ctx) {
       const s0 = winner === 0 ? 1 : winner === 1 ? 0 : 0.5, d = Math.round(32 * (s0 - e0));
       delta = [d, -d];
     }
+    // 対戦履歴のための情報 (CPU の名前とデッキ・塔の階・クエスト・レートの増減)
+    const info = { ...(b.uids[1] ? {} : { foeName: b.players[1]?.displayName || 'CPU', cpuDeck: b.state.sides[1].cards.map((c) => c.id) }), ...(b.extra?.tower ? { floor: b.extra.tower.floor } : {}), ...(b.quest ? { quest: b.quest.name } : {}), ...(b.mode === 'random' ? { rd: delta } : {}) };
+    db.prepare('INSERT INTO card_battles (mode, p1, p2, winner, turns, created_at, d1, d2, info) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(b.mode, b.uids[0], b.uids[1] || null, winner, b.state.turn, Date.now(), deckOf(0), deckOf(1), JSON.stringify(info));
     const today = jstDay();
     b.uids.forEach((u, i) => {
       if (!u) return;
       const p = player(u), res = winner === -1 ? 'draw' : winner === i ? 'win' : 'lose';
       const count = p.reward_day === today ? p.reward_count : 0;
-      const capped = !['easy', 'cpu', 'quest', 'oni'].includes(b.mode); // CPU 戦 (かんたん・ふつう・鬼難)・クエストの報酬は回数制限なし
+      const capped = !['easy', 'cpu', 'quest', 'oni', 'tower'].includes(b.mode); // CPU 戦 (かんたん・ふつう・鬼難)・クエストの報酬は回数制限なし
       let coins = !capped || count < REWARDS_PER_DAY ? (REWARD[b.mode] || REWARD.cpu)[res === 'win' ? 'win' : 'lose'] : 0;
       if (b.quest?.hard && res === 'win') coins = HARD_QUEST_WIN; // 高難易度クエスト: クリアするたびに 60
       let clearBonus = null;
@@ -1298,11 +1423,13 @@ function install(app, ctx) {
       }
       const scrolls = b.state.turn < SCROLL_MIN_TURNS || (reason === 'surrender' && res === 'lose') ? 0 : b.quest?.hard && res === 'win' ? HARD_QUEST_SCROLLS : SCROLL_REWARD[res];
       if (scrolls) db.prepare('UPDATE card_players SET scrolls = scrolls + ? WHERE user_id = ?').run(scrolls, u);
-      db.prepare(`UPDATE card_players SET coins = coins + ?, rating = rating + ?, reward_day = ?, reward_count = ?,
-        wins = wins + ?, losses = losses + ?, draws = draws + ? WHERE user_id = ?`).run(coins, delta[i], today, count + (capped && coins ? 1 : 0),
+      db.prepare(`UPDATE card_players SET coins = coins + ?, rating = rating + ?, best_rating = MAX(best_rating, rating + ?), reward_day = ?, reward_count = ?,
+        wins = wins + ?, losses = losses + ?, draws = draws + ? WHERE user_id = ?`).run(coins, delta[i], delta[i], today, count + (capped && coins ? 1 : 0),
         b.mode === 'random' && res === 'win' ? 1 : 0, b.mode === 'random' && res === 'lose' ? 1 : 0, b.mode === 'random' && res === 'draw' ? 1 : 0, u);
+      let v2r = {};
+      try { v2r = v2.onBattleEnd(b, u, i, res) || {}; } catch (e) { console.error('[cards] v2 の集計に失敗', e); }
       battleOf.delete(u);
-      send(u, { t: 'end', result: res, reason, coins, clearBonus, scrolls, questCopy, quest: b.quest ? { id: b.quest.id, name: b.quest.name } : null, questReward, scrollMinTurns: SCROLL_MIN_TURNS, rating: b.mode === 'random' ? { delta: delta[i], now: player(u).rating } : null, state: publicState(b) });
+      send(u, { t: 'end', result: res, reason, coins, clearBonus, tower: v2r.tower || null, missionsReady: v2r.missions || 0, tier: b.mode === 'random' ? v2.tierOf(player(u).rating) : null, scrolls, questCopy, quest: b.quest ? { id: b.quest.id, name: b.quest.name } : null, questReward, scrollMinTurns: SCROLL_MIN_TURNS, rating: b.mode === 'random' ? { delta: delta[i], now: player(u).rating } : null, state: publicState(b) });
     });
   }
   function leave(uid) {
@@ -1347,7 +1474,7 @@ function install(app, ctx) {
     if (b && !b.ended) {
       const p = b.uids.indexOf(uid);
       clearTimeout(b.left[p]); b.left[p] = null;
-      send(uid, { t: 'start', mode: b.mode, you: p, players: b.players, state: publicState(b), resumed: true });
+      send(uid, { t: 'start', mode: b.mode, you: p, players: b.players, state: publicState(b), resumed: true, ...(b.extra?.tower ? { tower: b.extra.tower } : {}) });
       send(uid, { t: 'turn', turn: b.state.turn + 1, deadline: b.deadline, ms: TURN_MS, state: publicState(b), chosen: !!b.acts[p] });
       const o = b.uids[1 - p]; if (o) send(o, { t: 'opponentBack' });
     }
@@ -1370,6 +1497,11 @@ function install(app, ctx) {
           return startBattle('trial', [uid, null], null, null, { trial: tr.id, trialDeck: [tr.id, ...tr.mates].map(trialCard), trialFoe: foe.map(trialCard) });
         }
         if (m.mode === 'easy') return startBattle('easy', [uid, null]);
+        if (m.mode === 'tower') { // ぶんぼう塔: 次の階 (同じ月・同じ階の敵はだれでも同じ)
+          const tw = v2.towerPrepare(uid);
+          if (tw.error) return send(uid, { t: 'error', msg: tw.error });
+          return startBattle('tower', [uid, null], null, null, { tower: { season: tw.season, floor: tw.floor, boss: tw.boss, level: tw.level }, foeDeck: tw.cards, cpuView: tw.cpuView, smart: tw.smart });
+        }
         if (m.mode === 'oni') { // 鬼難: デッキをえらぶ (なければランダム)
           const d = ONI_DECKS.find((x) => x.id === String(m.deck || '')) || ONI_DECKS[crypto.randomInt(0, ONI_DECKS.length)];
           return startBattle('oni', [uid, null], null, d);
@@ -1404,6 +1536,15 @@ function install(app, ctx) {
           return startBattle('room', [r.uid, uid]);
         }
       }
+      if (m.t === 'stamp') { // 対戦中のスタンプ (決まった言葉だけ・人どうしの対戦だけ・2.5 秒に 1 回)
+        const bb = battleOf.get(uid), i = Number(m.i);
+        if (!bb || bb.ended || !bb.uids[0] || !bb.uids[1] || !Number.isInteger(i) || i < 0 || i >= V2.STAMPS.length) return;
+        const p = bb.uids.indexOf(uid), now = Date.now();
+        if (now - bb.stampAt[p] < V2.STAMP_MS) return;
+        bb.stampAt[p] = now;
+        bb.uids.forEach((u) => send(u, { t: 'stamp', p, i }));
+        return;
+      }
       if (m.t === 'cancel') { leave(uid); return send(uid, { t: 'cancelled' }); }
       if (m.t === 'surrender') { const bb = battleOf.get(uid); if (bb) finish(bb, 1 - bb.uids.indexOf(uid), 'surrender'); }
     });
@@ -1425,10 +1566,10 @@ function install(app, ctx) {
   ctx.eraseCards = (uid) => {
     leave(uid);
     const b = battleOf.get(uid); if (b && !b.ended) finish(b, 1 - b.uids.indexOf(uid), 'left');
-    for (const t of ['card_players', 'card_owned', 'card_pulls', 'card_horses', 'card_monsters', 'card_quests', 'user_titles']) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(uid);
+    for (const t of ['card_players', 'card_owned', 'card_pulls', 'card_horses', 'card_monsters', 'card_quests', 'user_titles', 'card_tower', 'card_missions', 'card_shop', 'card_decks']) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(uid);
     db.prepare('UPDATE card_battles SET p1 = NULL WHERE p1 = ?').run(uid);
     db.prepare('UPDATE card_battles SET p2 = NULL WHERE p2 = ?').run(uid);
   };
 }
 module.exports = install;
-Object.assign(module.exports, { TRIALS, trialsNow, FES_LIMITED, FES_LR, isFes, lrNeed, dupMaxed, STAT_SCALE, GACHA_ENDS, inGacha, LR_PROMOTE, isLR, lrEligible, BULK_RELEASES, BULK_IDS, ITEMS, ITEMS_AFTER, questBonus, questEnemyStats, THUNDER_POWER, CARD_PASSIVE, PASSIVES, ONI_DECKS, oniDeckStats, REWARD, MAX_LEVEL, DUP_MAX_LEVEL, levelCost, EXCLUSIVE_SKILLS, TYPES, SKILLS, SALES, PICKUPS, pickupsNow, QUESTS, questsNow, METEOR_TURNS, EXTRA_RARITY, UR_PROMOTE, isPromoted, CARDS, CARD_LIST, statsOf, pull, resolveTurn, newSide, cpuAct, smartAct, typeMult, RARITY, PITY, RELEASES, isReleased, ratesNow, RATE_UPS });
+Object.assign(module.exports, { MYSTERIES, DOOM_TURNS, TRIALS, trialsNow, FES_LIMITED, FES_LR, isFes, lrNeed, dupMaxed, STAT_SCALE, GACHA_ENDS, inGacha, LR_PROMOTE, isLR, lrEligible, BULK_RELEASES, BULK_IDS, ITEMS, ITEMS_AFTER, questBonus, questEnemyStats, THUNDER_POWER, CARD_PASSIVE, PASSIVES, ONI_DECKS, oniDeckStats, REWARD, MAX_LEVEL, DUP_MAX_LEVEL, levelCost, EXCLUSIVE_SKILLS, TYPES, SKILLS, SALES, PICKUPS, pickupsNow, QUESTS, questsNow, METEOR_TURNS, EXTRA_RARITY, UR_PROMOTE, isPromoted, CARDS, CARD_LIST, statsOf, pull, resolveTurn, newSide, cpuAct, smartAct, typeMult, RARITY, PITY, RELEASES, isReleased, ratesNow, RATE_UPS });

@@ -188,6 +188,21 @@ function lrHtml() {
   </div>`;
 }
 
+// ぶんバト Ver.2.0 の大型アップデート
+function v2Html() {
+  const items = [['🗼', 'ぶんぼう塔', '全60階'], ['📋', 'ミッション', '毎日・毎週'], ['🏅', 'メダル交換所', 'SSR・MR も'], ['🗂️', 'デッキ3枠', '切りかえ'], ['🎖️', 'ランク帯', 'ブロンズ〜'], ['💬', 'スタンプ', '対戦中に']];
+  return `<div class="bn" style="background:linear-gradient(135deg,#1c3faa,#5f3dc4 55%,#c2255c);--r1:rgba(255,255,255,.25);--r2:transparent">
+    <div class="rays" style="left:24%"></div>${confetti(40, ['#fff', '#ffe066', '#74c0fc', '#f783ac'])}${sparks(18)}
+    <div class="art" style="left:10px;top:150px;width:360px;height:360px"></div>
+    <div class="ribbon" style="left:-40px;top:30px;background:linear-gradient(90deg,#f59f00,#e8590c)">🎉 大型アップデート</div>
+    <div style="position:absolute;left:400px;top:40px;width:780px;text-align:center">
+      <div class="stroke" style="--sw:14px;--sc:#1b1464;font-size:84px;color:#fff;white-space:nowrap">ぶんバト</div>
+      <div class="stroke" style="--sw:18px;--sc:#1b1464;font-size:150px;line-height:1;color:#ffe066;text-shadow:6px 6px 0 #e8590c,0 0 40px #fff">Ver.2.0</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:22px">${items.map(([e, t, d]) => `<div style="background:rgba(255,255,255,.92);border-radius:18px;padding:10px 6px;color:#1b1464"><div style="font-size:46px;line-height:1.1">${e}</div><div style="font-size:30px;font-weight:900">${t}</div><div style="font-size:22px;color:#5f3dc4">${d}</div></div>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
 // まとめて追加した新キャラ (SSR を大きく並べ、SR を小さく)
 function bulkHtml(g) {
   const n = (r) => g.ids.filter((id) => cards.CARDS[id].rarity === r).length;
@@ -203,7 +218,7 @@ function bulkHtml(g) {
       <div class="stroke" style="--sw:14px;--sc:#5c1a1a;font-size:76px;line-height:1.05;color:#fff;white-space:nowrap">新キャラ</div>
       <div class="stroke" style="--sw:16px;--sc:#5c1a1a;font-size:150px;line-height:1;color:#ffe066;white-space:nowrap;text-shadow:0 0 30px #fff3bf">${g.ids.length}<span style="font-size:80px">体</span></div>
       <div class="stroke" style="--sw:12px;--sc:#5c1a1a;font-size:56px;color:#fff;white-space:nowrap">大量追加！！</div>
-      <div style="margin-top:8px;display:inline-block;padding:8px 20px;border-radius:999px;background:rgba(60,10,40,.75);color:#fff;font-size:26px">R ${n('R')}・SR ${n('SR')}・SSR ${n('SSR')}・すべて恒常</div>
+      <div style="margin-top:8px;display:inline-block;padding:8px 20px;border-radius:999px;background:rgba(60,10,40,.75);color:#fff;font-size:26px">${['R', 'SR', 'SSR'].filter((x) => n(x)).map((x) => `${x} ${n(x)}`).join('・')}・すべて恒常</div>
     </div>
     <div class="date" style="left:40px;bottom:30px;background:#fff;color:#c2255c;box-shadow:0 6px 0 rgba(120,0,60,.25)">${esc(fmt(g.at))}〜 ガチャに登場</div>
   </div>`;
@@ -240,12 +255,13 @@ function gachaHtml(n) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const jobs = [];
+  jobs.push({ name: 'update-v2', html: v2Html(), art: ['yomi', 'MR'] });
   jobs.push({ name: 'update-lr-2026-11-20', html: lrHtml(), art: null, arts: [['raijin', 'LR'], ['watermid', 'LR']] });
   for (const g of cards.BULK_RELEASES) jobs.push({ name: bannerName('bulk', g.id), html: bulkHtml(g), art: null, arts: g.ids.filter((id) => cards.CARDS[id].rarity === 'SSR').concat(g.ids.filter((id) => cards.CARDS[id].rarity === 'SR').slice(0, 6)).map((id) => [id, cards.CARDS[id].rarity]) });
   for (const [id, at] of Object.entries(cards.RELEASES)) if (cards.RARITY[cards.CARDS[id]?.rarity] && !cards.BULK_IDS.has(id)) jobs.push({ name: bannerName('char', id), html: charHtml(id, at), art: [id, cards.CARDS[id].rarity] });
   for (const q of cards.QUESTS) jobs.push({ name: bannerName('quest', q.id), html: questHtml(q), art: [q.reward, cards.CARDS[q.reward].rarity] });
   for (const q of cards.QUESTS) for (const rank of Object.keys(q.titles || {})) jobs.push({ name: bannerName('award', `${q.id}-${rank}`), html: awardHtml(q, Number(rank)), art: [q.reward, cards.CARDS[q.reward].rarity] });
-  for (const n of GACHA_NOTICES) { const ps = gachaInfo(n).pickups, pk = ps.find((x) => x.start >= n.at) || ps[0]; /* その告知で始まるピックアップのキャラを大きく */ jobs.push({ name: bannerName('gacha', n.id), html: gachaHtml(n), art: pk ? [pk.id, pk.card.rarity] : ['case', 'SSR'] }); }
+  for (const n of GACHA_NOTICES) { const ps = gachaInfo(n).pickups, pk = ps.find((x) => x.start >= n.at) || ps[0]; /* その告知で始まるピックアップのキャラを大きく */ jobs.push({ name: bannerName('gacha', n.id), html: gachaHtml(n), art: pk ? [pk.id, pk.card.rarity] : gachaInfo(n).rateUps[0] ? [gachaInfo(n).rateUps[0].ids[0], 'SSR'] : ['case', 'SSR'] }); }
   // 絵の抜けがないか確かめる (cards-art.js にないキャラは、えんぴつの絵になってしまう)
   {
     const vm = require('vm'), sandbox = { window: {} }; vm.runInNewContext(ART, sandbox);
