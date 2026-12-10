@@ -50,6 +50,32 @@ CREATE TABLE IF NOT EXISTS mc_coin_log (
 // 共通コイン (ぶんバト・ブリードモンスターズと同じコイン・ctx.cbCoins): コンテストの時間中に正解すると点数の半分・教科の全問正解でボーナス・その日の教科ごとの 1〜3 位に賞金
 // (同じものは表 mc_coin_log の主キーで 1 回だけ。2026-12-10 から)
 const COINS = { rate: 0.5, full: 300, rank: { 1: 1000, 2: 600, 3: 300 }, since: '2026-12-10' };
+const MIGRATION5 = `ALTER TABLE mc_solutions ADD COLUMN sheet TEXT;`;
+// 解法の手書きシート: { h: 高さ, s: [[色, 太さ, x0, y0, dx1, dy1, ...], ...] } (幅は 1000 の座標・2 点目からは前の点からの差)。画像ではなく線のデータで保存する
+const SHEET = { W: 1000, Hmin: 600, Hmax: 4000, strokes: 3000, points: 60000, colors: 6, widths: 4 };
+function cleanSheet(v) {
+  if (v == null) return null;
+  if (typeof v !== 'object' || !Array.isArray(v.s)) throw new Error('シートの形が正しくありません');
+  const h = Number(v.h);
+  if (!Number.isInteger(h) || h < SHEET.Hmin || h > SHEET.Hmax) throw new Error('シートの高さが正しくありません');
+  if (v.s.length > SHEET.strokes) throw new Error(`線が多すぎます (${SHEET.strokes} 本まで)`);
+  let pts = 0;
+  const s = v.s.map((st) => {
+    if (!Array.isArray(st) || st.length < 4 || st.length % 2) throw new Error('シートの線が正しくありません');
+    const out = st.map(Number);
+    if (!out.every(Number.isInteger)) throw new Error('シートの線が正しくありません');
+    if (out[0] < 0 || out[0] >= SHEET.colors || out[1] < 0 || out[1] >= SHEET.widths) throw new Error('シートの色・太さが正しくありません');
+    let x = 0, y = 0;
+    for (let i = 2; i < out.length; i += 2) {
+      x = i === 2 ? out[i] : x + out[i]; y = i === 2 ? out[i + 1] : y + out[i + 1];
+      if (x < 0 || x > SHEET.W || y < 0 || y > h) throw new Error('シートの線がはみ出しています');
+    }
+    pts += (out.length - 2) / 2;
+    return out;
+  });
+  if (pts > SHEET.points) throw new Error('線が多すぎます (シートを分けて書いてください)');
+  return s.length ? JSON.stringify({ h, s }) : null;
+}
 const CONTEST_MS = 90 * 60e3, PENALTY_MS = 5 * 60e3;
 // 点数: 難易度 1200 → 100 点・1600 → 300 点・2000 → 500 点 (50 点きざみ)
 const ptsOf = (d) => Math.max(100, Math.round((d - 1000) / 100) * 50);
@@ -133,6 +159,7 @@ module.exports = function install(app, ctx) {
   db.migrate('2026-12-10-mc-contest', MIGRATION2);
   db.migrate('2026-12-11-mc-subject', MIGRATION3);
   db.migrate('2026-12-10-mc-coins', MIGRATION4);
+  db.migrate('2026-12-10-mc-sheet', MIGRATION5);
   const qCoin = db.prepare('INSERT OR IGNORE INTO mc_coin_log (user_id, day, kind, coins, at) VALUES (?, ?, ?, ?, ?)');
   const grant = (uid, day, kind, n) => { // 1 回だけ。返り値はわたした枚数 (もうわたしていたら 0)
     if (!(n > 0) || !ctx.cbCoins || day < COINS.since) return 0;
@@ -272,7 +299,7 @@ module.exports = function install(app, ctx) {
   const SOL_MIN = 10, SOL_MAX = 4000;
   const qDone = db.prepare('SELECT MAX(solved) AS s, MAX(failed) AS f FROM mc_attempts WHERE user_id = ? AND pid = ?');
   const doneOf = (uid, pid) => { const r = qDone.get(uid, pid); return { solved: !!(r && r.s), done: !!(r && (r.s || r.f)) }; };
-  const solOut = (r, uid) => ({ id: r.id, name: String(r.display_name || r.username).slice(0, 20), body: r.body, likes: r.likes, liked: !!r.liked, mine: r.user_id === uid, at: r.created_at, edited: r.updated_at > r.created_at + 1000 });
+  const solOut = (r, uid) => ({ id: r.id, name: String(r.display_name || r.username).slice(0, 20), body: r.body, sheet: !!r.sheet, likes: r.likes, liked: !!r.liked, mine: r.user_id === uid, at: r.created_at, edited: r.updated_at > r.created_at + 1000 });
   const qSols = db.prepare(`SELECT s.*, u.username, u.display_name, EXISTS (SELECT 1 FROM mc_solution_likes l WHERE l.solution_id = s.id AND l.user_id = ?) AS liked
     FROM mc_solutions s JOIN users u ON u.id = s.user_id WHERE s.pid = ? ORDER BY s.likes DESC, s.created_at ASC LIMIT 100`);
   app.get('/api/mc/solutions/:pid', requireAuth, (req, res) => {
@@ -289,13 +316,23 @@ module.exports = function install(app, ctx) {
     if (!BY_ID.has(pid)) return res.status(404).json({ error: 'その問題はありません' });
     if (!doneOf(uid, pid).solved) return res.status(403).json({ error: '解法を書けるのは、その問題を解いた人だけです' });
     const body = String(req.body?.body || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
-    if (body.length < SOL_MIN) return res.status(400).json({ error: `解法は ${SOL_MIN} 文字以上で書いてください` });
+    let sheet = null;
+    if (!('sheet' in (req.body || {}))) sheet = db.prepare('SELECT sheet FROM mc_solutions WHERE user_id = ? AND pid = ?').get(uid, pid)?.sheet || null; // シートを送らなかったら、前のシートのまま
+    else try { sheet = cleanSheet(req.body.sheet); } catch (e) { return res.status(400).json({ error: e.message }); }
+    if (!sheet && body.length < SOL_MIN) return res.status(400).json({ error: `解法は ${SOL_MIN} 文字以上で書くか、手書きシートに書いてください` });
     if (body.length > SOL_MAX) return res.status(400).json({ error: `解法は ${SOL_MAX} 文字までです` });
     if (now - (lastSol.get(uid) || 0) < 8000) return res.status(429).json({ error: '少し待ってから送ってください' });
     lastSol.set(uid, now);
-    db.prepare(`INSERT INTO mc_solutions (user_id, pid, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, pid) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`).run(uid, pid, body, now, now);
+    db.prepare(`INSERT INTO mc_solutions (user_id, pid, body, sheet, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, pid) DO UPDATE SET body = excluded.body, sheet = excluded.sheet, updated_at = excluded.updated_at`).run(uid, pid, body, sheet, now, now);
     res.json({ ok: true, solutions: qSols.all(uid, pid).map((r) => solOut(r, uid)) });
+  });
+  // 手書きシートの線のデータ (見られるのは、その問題を解き終わった人だけ)
+  app.get('/api/mc/solutions/:id/sheet', requireAuth, (req, res) => {
+    const s = db.prepare('SELECT pid, sheet FROM mc_solutions WHERE id = ?').get(Number(req.params.id));
+    if (!s || !s.sheet) return res.status(404).json({ error: 'シートはありません' });
+    if (!doneOf(req.user.id, s.pid).done) return res.status(403).json({ error: '解き終わると見られます' });
+    res.type('application/json').send(s.sheet);
   });
   app.post('/api/mc/solutions/:id/like', requireAuth, (req, res) => {
     const uid = req.user.id, s = db.prepare('SELECT * FROM mc_solutions WHERE id = ?').get(Number(req.params.id));

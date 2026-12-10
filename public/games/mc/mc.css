@@ -184,3 +184,19 @@ main{max-width:640px;margin:0 auto;padding:12px 12px calc(30px + env(safe-area-i
 .coinbar small{font-size:11px;color:var(--mu)}
 .coinbar p{margin:8px 0 0;font-size:11px;color:var(--mu);line-height:1.7}
 .coinbar p b{color:#e67700}
+
+/* 解法の手書きシート */
+.sh-open{margin-top:8px}
+.sh-host{margin-top:8px}
+.sh-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
+.sh-tools button{height:32px;min-width:32px;border-radius:10px;border:1px solid #dde3ee;background:#fff;font:700 12px system-ui,sans-serif;cursor:pointer;color:#1f2430}
+.sh-tools .sh-c{width:32px;padding:0;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 1px #dde3ee}
+.sh-tools .on{box-shadow:0 0 0 2px #1c7ed6;border-color:#fff}
+.sh-tools .sh-t.on{background:#e7f1ff;color:#1c7ed6}
+.sh-sep{width:1px;height:22px;background:#dde3ee}
+.sh-wrap{position:relative;width:100%;border:1px solid #dde3ee;border-radius:10px;overflow:hidden;background:#fff}
+.sh-wrap canvas{display:block;width:100%}
+.sh-wrap .sh-ink{position:absolute;left:0;top:0}
+.sh-edit{touch-action:none;cursor:crosshair}
+.sh-note{display:block;margin-top:4px;font-size:11px;color:var(--mu)}
+.sh-view{margin-top:8px}

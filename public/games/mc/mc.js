@@ -124,6 +124,72 @@
   }
   // ===== みんなの解法 =====
   const fmtAt = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+  // ===== 手書きシート (解法を指・ペンで書く。線のデータで保存して、見るときに描き直す) =====
+  const SH_W = 1000, SH_COL = ['#ffffff', '#1f2430', '#1c7ed6', '#e03131', '#2f9e44', '#f08c00'], SH_WID = [3, 6, 12, 44];
+  function drawSheet(cv, d, grid = true) { // d = { h, s: [[色, 太さ, x0, y0, dx, dy, ...]] }
+    const r = cv.width / SH_W, g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    if (grid) { g.strokeStyle = '#e7eefb'; g.lineWidth = 1; for (let x = 40; x < SH_W; x += 40) { g.beginPath(); g.moveTo(x * r, 0); g.lineTo(x * r, cv.height); g.stroke(); } for (let y = 40; y < d.h; y += 40) { g.beginPath(); g.moveTo(0, y * r); g.lineTo(cv.width, y * r); g.stroke(); } }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const st of d.s) drawStroke(g, st, r, grid);
+  }
+  function drawStroke(g, st, r, grid) {
+    g.strokeStyle = SH_COL[st[0]]; g.lineWidth = SH_WID[st[1]] * r;
+    if (st[0] === 0) { g.globalCompositeOperation = 'destination-out'; } // 消しゴム: 線を消す (方眼はあとで下に描き直す)
+    g.beginPath(); let x = st[2], y = st[3]; g.moveTo(x * r, y * r);
+    if (st.length === 4) g.lineTo(x * r + 0.01, y * r);
+    for (let i = 4; i < st.length; i += 2) { x += st[i]; y += st[i + 1]; g.lineTo(x * r, y * r); }
+    g.stroke(); g.globalCompositeOperation = 'source-over';
+  }
+  // 見るとき: 線だけの層と、方眼の層を重ねる (消しゴムで方眼まで消えないように)
+  function paintSheet(wrap, d) {
+    wrap.innerHTML = '<canvas class="sh-bg"></canvas><canvas class="sh-ink"></canvas>';
+    const [bg, ink] = wrap.querySelectorAll('canvas'), w = Math.max(280, wrap.clientWidth || 600), dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of [bg, ink]) { c.width = Math.round(w * dpr); c.height = Math.round(w * dpr * d.h / SH_W); c.style.height = (w * d.h / SH_W) + 'px'; }
+    drawSheet(bg, { h: d.h, s: [] });
+    const g = ink.getContext('2d'), r = ink.width / SH_W; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const st of d.s) drawStroke(g, st, r);
+  }
+  function sheetEditor(host, init) {
+    let d = init ? JSON.parse(JSON.stringify(init)) : { h: 1400, s: [] }, col = 1, wid = 1, cur = null;
+    host.innerHTML = `<div class="sh-tools">${SH_COL.slice(1).map((c, i) => `<button type="button" class="sh-c${i + 1 === col ? ' on' : ''}" data-col="${i + 1}" style="--c:${c}" aria-label="色"></button>`).join('')}
+      <button type="button" class="sh-t" data-col="0" title="消しゴム">🧽</button><span class="sh-sep"></span>
+      ${['細', '中', '太'].map((n, i) => `<button type="button" class="sh-t${i === wid ? ' on' : ''}" data-wid="${i}">${n}</button>`).join('')}<span class="sh-sep"></span>
+      <button type="button" class="sh-t" data-sh="undo" title="ひとつもどす">↶</button><button type="button" class="sh-t" data-sh="clear">全消し</button><button type="button" class="sh-t" data-sh="more">＋ 下にのばす</button></div>
+      <div class="sh-wrap sh-edit"></div><small class="sh-note">指かペンで書けます (スクロールは枠の外で)。方眼は表示だけです</small>`;
+    const wrap = host.querySelector('.sh-wrap');
+    const paint = () => paintSheet(wrap, d), ink = () => wrap.querySelector('.sh-ink');
+    paint();
+    host.querySelector('.sh-tools').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.col != null) { col = Number(b.dataset.col); host.querySelectorAll('[data-col]').forEach((x) => x.classList.toggle('on', x === b)); }
+      if (b.dataset.wid != null) { wid = Number(b.dataset.wid); host.querySelectorAll('[data-wid]').forEach((x) => x.classList.toggle('on', x === b)); }
+      if (b.dataset.sh === 'undo') { d.s.pop(); paint(); }
+      if (b.dataset.sh === 'clear' && d.s.length && confirm('シートを全部消しますか？')) { d.s = []; paint(); }
+      if (b.dataset.sh === 'more') { if (d.h >= 4000) return toast('これ以上はのばせません'); d.h = Math.min(4000, d.h + 600); paint(); }
+    });
+    const pos = (e) => { const c = ink(), rc = c.getBoundingClientRect(); return [Math.max(0, Math.min(SH_W, Math.round((e.clientX - rc.left) / rc.width * SH_W))), Math.max(0, Math.min(d.h, Math.round((e.clientY - rc.top) / rc.height * d.h)))]; };
+    let last = null;
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return; e.preventDefault(); wrap.setPointerCapture(e.pointerId);
+      const [x, y] = pos(e); cur = [col, col === 0 ? 3 : wid, x, y]; last = [x, y];
+      const g = ink().getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round'; drawStroke(g, cur, ink().width / SH_W);
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      if (!cur) return; e.preventDefault();
+      const [x, y] = pos(e); if (Math.abs(x - last[0]) + Math.abs(y - last[1]) < 3) return;
+      const g = ink().getContext('2d'), r = ink().width / SH_W; g.lineCap = 'round';
+      if (cur[0] === 0) g.globalCompositeOperation = 'destination-out';
+      g.strokeStyle = SH_COL[cur[0]]; g.lineWidth = SH_WID[cur[1]] * r; g.beginPath(); g.moveTo(last[0] * r, last[1] * r); g.lineTo(x * r, y * r); g.stroke(); g.globalCompositeOperation = 'source-over';
+      cur.push(x - last[0], y - last[1]); last = [x, y];
+    });
+    const up = () => { if (cur) { d.s.push(cur); cur = null; } };
+    wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', up);
+    let rw = 0; window.addEventListener('resize', () => { clearTimeout(rw); rw = setTimeout(() => host.isConnected && paint(), 200); });
+    return { get: () => (d.s.length ? { h: d.h, s: d.s } : null) };
+  }
+  const editors = new Map(); // pid → 手書きシートの編集
   async function openSols(pid, force) {
     const box = $('#sol-' + CSS.escape(pid)); if (!box) return;
     if (!box.hidden && !force) { box.hidden = true; return; }
@@ -133,12 +199,20 @@
   function renderSols(box, d) {
     const mine = d.mine;
     box.innerHTML = (d.canWrite ? `<form class="solform" data-pid="${esc(d.pid)}"><b>${mine ? '自分の解法を書きなおす' : '解法を書く'}</b>
-        <textarea maxlength="4000" rows="6" placeholder="考え方・式・ポイントを書いて貼れます (10〜4000 文字)。数式は x^2、√、≡ などで"></textarea>
+        <textarea maxlength="4000" rows="6" placeholder="考え方・式・ポイントを書いて貼れます (10〜4000 文字・手書きシートだけでもOK)。数式は x^2、√、≡ などで"></textarea>
+        <button type="button" class="btn ghost sh-open" data-sheet-open>📝 手書きシートに書く${mine && mine.sheet ? ' (保存したシートを開く)' : ''}</button><div class="sh-host" hidden></div>
         <div class="sf"><small class="cnt">0 / 4000</small><button class="btn" type="submit">${mine ? '更新する' : '投稿する'}</button></div></form>` : '<p class="note">解法を書けるのは、この問題を正解した人です。</p>') +
       (d.solutions.length ? d.solutions.map((s) => `<article class="sol" data-id="${s.id}"><header><b>${esc(s.name)}</b><small>${fmtAt(s.at)}${s.edited ? '・編集済み' : ''}</small>
         <button type="button" class="lk ${s.liked ? 'on' : ''}" data-like="${s.id}" ${s.mine ? 'disabled' : ''}>♥ <span>${s.likes}</span></button>${s.mine ? `<button type="button" class="del" data-del="${s.id}">消す</button>` : ''}</header>
-        <div class="sb">${esc(s.body)}</div></article>`).join('') : '<p class="empty sm">まだ解法がありません。最初に書いてみましょう</p>');
+        ${s.body ? `<div class="sb">${esc(s.body)}</div>` : ''}${s.sheet ? `<div class="sh-view" data-sheet="${s.id}"><button type="button" class="btn ghost" data-sheet-load="${s.id}">📝 手書きシートを見る</button></div>` : ''}</article>`).join('') : '<p class="empty sm">まだ解法がありません。最初に書いてみましょう</p>');
     const ta = box.querySelector('textarea');
+    editors.delete(d.pid);
+    const so = box.querySelector('[data-sheet-open]');
+    if (so) so.onclick = async () => {
+      const host = box.querySelector('.sh-host'); so.hidden = true; host.hidden = false;
+      let init = null; if (mine && mine.sheet) { try { init = await (await fetch('/api/mc/solutions/' + mine.id + '/sheet', { credentials: 'same-origin' })).json(); } catch {} }
+      editors.set(d.pid, sheetEditor(host, init && init.s ? init : null));
+    };
     if (ta) { if (mine) ta.value = mine.body; const c = box.querySelector('.cnt'); const up = () => (c.textContent = `${ta.value.length} / 4000`); ta.oninput = up; up(); }
   }
   app.addEventListener('submit', async (e) => {
@@ -146,7 +220,8 @@
     if (sf) {
       e.preventDefault(); const ta = sf.querySelector('textarea'), btn = sf.querySelector('button');
       btn.disabled = true;
-      try { await api('/solutions', { pid: sf.dataset.pid, body: ta.value }); toast('解法を投稿しました'); const p = allProblems(state).find((x) => x.pid === sf.dataset.pid); await openSols(sf.dataset.pid, true); if (p) { const n = $('#sol-' + CSS.escape(p.pid)).querySelectorAll('.sol').length; p.sols = n; const b = $(`[data-sol="${CSS.escape(p.pid)}"]`); if (b) b.textContent = `✍️ みんなの解法 (${n})・書く`; } }
+      const ed = editors.get(sf.dataset.pid); // シートを開かなかったら送らない (前のシートのまま)
+      try { await api('/solutions', ed ? { pid: sf.dataset.pid, body: ta.value, sheet: ed.get() } : { pid: sf.dataset.pid, body: ta.value }); toast('解法を投稿しました'); const p = allProblems(state).find((x) => x.pid === sf.dataset.pid); await openSols(sf.dataset.pid, true); if (p) { const n = $('#sol-' + CSS.escape(p.pid)).querySelectorAll('.sol').length; p.sols = n; const b = $(`[data-sol="${CSS.escape(p.pid)}"]`); if (b) b.textContent = `✍️ みんなの解法 (${n})・書く`; } }
       catch (er) { toast(er.message); } finally { btn.disabled = false; }
       return;
     }
@@ -160,6 +235,8 @@
     if (e.target.closest('#join')) { try { const r = await api('/join', { subj: tab }); toast('スタート！ がんばって'); renderDay(r); window.scrollTo(0, 0); } catch (er) { toast(er.message); } return; }
     const st = e.target.closest('[data-st]'); if (st) { location.hash = 'standings/' + st.dataset.st + (st.dataset.sg ? '/' + st.dataset.sg : ''); return; }
     const so = e.target.closest('[data-sol]'); if (so) return openSols(so.dataset.sol);
+    const sl = e.target.closest('[data-sheet-load]');
+    if (sl) { const v = sl.closest('.sh-view'); sl.disabled = true; try { const r = await fetch('/api/mc/solutions/' + encodeURIComponent(sl.dataset.sheetLoad) + '/sheet', { credentials: 'same-origin' }); const d = await r.json(); if (!r.ok) throw new Error(d.error || '読みこめませんでした'); v.classList.add('sh-wrap'); paintSheet(v, d); } catch (er) { toast(er.message); sl.disabled = false; } return; }
     const lk = e.target.closest('[data-like]'); if (lk) { try { const r = await api('/solutions/' + lk.dataset.like + '/like', {}); lk.classList.toggle('on', r.liked); lk.querySelector('span').textContent = r.likes; } catch (er) { toast(er.message); } return; }
     const dl = e.target.closest('[data-del]'); if (dl) { if (!confirm('この解法を消しますか？')) return; try { await api('/solutions/' + dl.dataset.del + '/delete', {}); toast('消しました'); const box = dl.closest('.sols'); openSols(box.id.slice(4), true); } catch (er) { toast(er.message); } return; }
     const sx = e.target.closest('[data-sttab]'); if (sx) { const day = (location.hash.split('/')[1]) || ''; location.hash = 'standings/' + day + '/' + sx.dataset.sttab; return; }
