@@ -76,70 +76,76 @@
     setTimeout(() => KY.cohort(), 50); // 同じ学年の分布を先に作っておく
   }
 
-  // ───────── スロットの画面 ─────────
-  const SYM = ['・', '青', '緑', '赤', '金', '虹'];
+  // ───────── 成長の画面 (1 年ごとに 5 つの能力がそれぞれ色を引いて伸びる) ─────────
+  const SYM = ['白', '青', '緑', '赤', '金', '虹'];
+  const kakuText = () => `確変中 <b>${L.rush}</b> 年目`;
   function viewSlot() {
-    const P = L.kind === 'P', role = L.g >= 9 && L.g <= 12 && L.g > 9 ? KY.roleOf(L, L.g - 1) : null;
-    app.innerHTML = `<section class="slot ${L.rush ? 'rush' : ''}">
+    const role = L.g >= 10 && L.g <= 12 ? KY.roleOf(L, L.g - 1) : null;
+    const pv = L.log[L.log.length - 1] && L.log[L.log.length - 1].tiers ? L.log[L.log.length - 1] : null; // 前の年の結果 (つぎに練習するまで見せる)
+    app.innerHTML = `<section class="slot ${L.rush ? 'kaku' : ''}">
       <header class="hd"><div class="gr"><b id="grade">${esc(gradeName())}</b><span>${esc(teamName())}</span></div>${role ? `<span class="role r-${role.key}">${esc(role.name)}</span>` : ''}<span class="life">${L.n}回目の人生</span></header>
       <div class="me"><div class="fc">${face(64)}</div><div class="nm"><b>${esc(L.name)}</b><span>${esc(L.pos)}・背番号 ${L.number}</span></div><div class="ov"><small>総合</small><b id="ov">${KY.ovr(L)}</b></div></div>
-      <div class="bars">${KY.STATS[L.kind].map((s, i) => `<div><span>${s}</span><i><em style="width:${L.stats[i]}%"></em></i><b>${statText(i)}</b></div>`).join('')}</div>
-      <div class="years">${Array.from({ length: L.college ? 16 : 12 }, (_, i) => { const e = L.log[i]; return `<i class="${i === L.g ? 'now' : ''}" style="${e ? tierStyle(e.tier) : ''}">${e && e.injured ? '✚' : ''}</i>`; }).join('')}</div>
-      <div class="machine" id="mc"><div class="lamp" id="lamp"></div><div class="reels">${[0, 1, 2].map((k) => `<div class="reel"><div class="strip" id="s${k}"></div></div>`).join('')}</div><div class="rushbar" id="rb" ${L.rush ? '' : 'hidden'}>成長期RUSH <b>${L.rush}</b> 年目・継続率 ${Math.round(KY.RUSH.cont * 100)}%</div></div>
-      <div class="msg" id="msg">${L.log.length ? '' : 'タップして 1 年を回す'}</div>
-      <button class="spin" id="spin">回す</button>
+      <div class="board" id="mc"><div class="lamp ${L.rush ? 'kk' : ''}" id="lamp"></div>
+        <div class="bh"><span>${pv ? `前の年 (${esc(pv.grade)}) の伸び` : `${esc(gradeName())}の 1 年`}</span><span class="kkb" id="kkb" ${L.rush ? '' : 'hidden'}>${L.rush ? kakuText() : ''}</span></div>
+        ${KY.STATS[L.kind].map((nm, i) => { const t = pv ? (pv.injured ? 'i' : pv.tiers[i]) : null, g = pv ? pv.gains[i] : 0; return `<div class="row ${pv ? 'prev' : ''}" id="r${i}"><span class="sn">${nm}</span><i class="chip ${t != null ? 't' + t : ''}">${t == null ? '？' : t === 'i' ? '✚' : SYM[t]}</i><div class="bar"><em style="width:${L.stats[i]}%"></em><u></u></div><b class="sv">${statText(i)}</b><span class="plus ${t != null ? 'p' + t : ''}">${pv ? (g > 0 ? '+' + g : g < 0 ? g : '±0') : ''}</span></div>`; }).join('')}
+      </div>
+      <div class="years">${Array.from({ length: L.college ? 16 : 12 }, (_, i) => { const e = L.log[i]; return `<i class="${i === L.g ? 'now' : ''}${e && e.inRush ? ' k' : ''}" style="${e ? tierStyle(e.tier) : ''}">${e && e.injured ? '✚' : ''}</i>`; }).join('')}</div>
+      <div class="msg" id="msg">${L.log.length ? '' : '「練習する」で 1 年すすむ'}</div>
+      <button class="spin" id="spin">練習する<small>${esc(gradeName())}</small></button>
     </section>`;
-    for (let k = 0; k < 3; k++) fillStrip($('#s' + k), null);
     $('#spin').onclick = () => (busy ? (cut && cut()) : doSpin());
     $('#mc').onclick = () => (busy ? (cut && cut()) : doSpin());
   }
   function statText(i) { const v = L.stats[i]; if (L.kind === 'P' && i === 0) return Math.round(85 + v * 0.75) + 'km'; return 'GFEDCBAS'[Math.min(7, Math.floor(v / 12.5))] + `<small>${v}</small>`; }
-  function fillStrip(el, final) {
-    const n = 18, arr = [];
-    for (let i = 0; i < n; i++) arr.push(Math.floor(Math.random() * 6));
-    if (final != null) arr[n - 2] = final;
-    el.innerHTML = arr.map((t) => `<div class="sy t${t}">${SYM[t]}</div>`).join('');
-    el.style.transition = 'none'; el.style.transform = 'translateY(0)';
-  }
-  // スロットを回す: 結果は先に決めて、リールは見せるだけ
+  // 1 年: 結果は先に決めて、能力を 1 つずつ見せる (いい色ほどあと)
   async function doSpin() {
     if (busy || L.done) return;
     busy = true; let skip = false; cut = () => { skip = true; }; const w = (ms) => (skip ? Promise.resolve() : sleep(ms));
-    const before = KY.ovr(L), ev = KY.spin(L, R);
+    const old = L.stats.slice(), ev = KY.spin(L, R);
     L.rs = (L.rs * 1103515245 + 12345) | 0; saveLife();
-    const t = ev.tier, faces = ev.injured ? [0, 3, 1] : t === 0 ? miss() : [t, t, t];
-    $('#msg').textContent = ''; $('#spin').textContent = '…';
-    // 予告: ランプが下の色から上がっていく (結果の色まで・ときどき途中で止まるふり)
-    const lamp = $('#lamp'); lamp.className = 'lamp';
-    const top = ev.injured ? 0 : t;
-    for (let k = 1; k <= top && !skip; k++) { lamp.className = 'lamp on t' + k; sfx.tick(); await w(k >= 4 ? 360 : 180); }
-    if (t >= 4 && !skip) { await cutin(t); }
-    const strips = [0, 1, 2].map((k) => $('#s' + k));
-    strips.forEach((s, k) => fillStrip(s, faces[k]));
-    await sleep(20);
-    strips.forEach((s, k) => { const h = s.firstChild.offsetHeight; s.style.transition = `transform ${skip ? 0.05 : 0.7 + k * 0.35 + (t >= 3 && k === 2 ? 0.6 : 0)}s cubic-bezier(.15,.7,.2,1.02)`; s.style.transform = `translateY(${-h * 15}px)`; });
-    for (let k = 0; k < 3; k++) { await w(k === 0 ? 700 : t >= 3 && k === 2 ? 950 : 350); sfx.stop(); }
-    await w(150);
-    // 結果
-    const mc = $('#mc'); mc.classList.remove('hit', 'h3', 'h4', 'h5'); void mc.offsetWidth;
-    if (ev.injured) { sfx.bad(); mc.classList.add('ouch'); }
-    else if (t > 0) { mc.classList.add('hit', 'h' + Math.min(5, t)); sfx.win(t); if (t === 5) flash(); }
-    popGain(ev);
+    const t = ev.tier;
+    $('#msg').textContent = ''; $('#spin').firstChild.textContent = '…';
+    $('.bh span').textContent = ev.grade + 'の 1 年';
+    app.querySelectorAll('.row').forEach((r) => { r.className = 'row'; $('.chip', r).className = 'chip'; $('.chip', r).textContent = '？'; $('.plus', r).textContent = ''; $('u', r).style.width = '0'; });
+    // 予告: ふちのランプが下の色から上がっていく (その年いちばんいい色まで)
+    const lamp = $('#lamp'); lamp.className = 'lamp' + (ev.inRush ? ' kk' : '');
+    if (!ev.injured) for (let k = 1; k <= t && !skip; k++) { lamp.className = 'lamp on t' + k + (ev.inRush ? ' kk' : ''); sfx.tick(); await w(k >= 4 ? 320 : 150); }
+    if (!ev.injured && ((t >= 4 && !ev.inRush) || t === 5) && !skip) await cutin(t);
+    if (ev.injured) { sfx.bad(); $('#mc').classList.add('ouch'); setTimeout(() => $('#mc') && $('#mc').classList.remove('ouch'), 500); }
+    const order = ev.tiers.map((x, i) => i).sort((p, q) => ev.tiers[p] - ev.tiers[q] || p - q);
+    for (const i of order) await reveal(i, ev.tiers[i], ev.gains[i], old[i], ev.injured, w, () => skip);
     $('#ov').textContent = KY.ovr(L);
-    app.querySelectorAll('.bars > div').forEach((d, i) => { $('em', d).style.width = L.stats[i] + '%'; $('b', d).innerHTML = statText(i); });
-    const yrs = app.querySelectorAll('.years i'); if (yrs[ev.g]) { yrs[ev.g].style.cssText = tierStyle(t); yrs[ev.g].classList.remove('now'); if (ev.injured) yrs[ev.g].textContent = '✚'; }
+    const yrs = app.querySelectorAll('.years i'); if (yrs[ev.g]) { yrs[ev.g].style.cssText = tierStyle(t); yrs[ev.g].classList.remove('now'); if (ev.inRush) yrs[ev.g].classList.add('k'); if (ev.injured) yrs[ev.g].textContent = '✚'; }
+    popGain(ev); if (t === 5) flash();
     $('#msg').innerHTML = lineFor(ev);
-    if (ev.rush === 'start') { await w(500); await rushIn(); }
-    else if (ev.rush === 'end') { toast('成長期RUSH おわり (' + (L.log.filter((e) => e.inRush).length) + ' 年つづいた)'); $('.slot').classList.remove('rush'); $('#rb').hidden = true; }
-    else if (ev.rush === 'cont') { const rb = $('#rb'); rb.hidden = false; $('b', rb).textContent = L.rush; }
-    await w(t >= 4 ? 1100 : 650);
-    busy = false; cut = null; $('#spin').textContent = '回す';
+    if (ev.rush === 'start') { await w(500); await kakuIn(ev.why, skip); }
+    else if (ev.rush === 'cont') { await w(350); await kakuCont(ev.sure, skip); }
+    else if (ev.rush === 'end') { let n = 0; for (let k = L.log.length - 1; k >= 0 && L.log[k].inRush; k--) n++; await w(300); await kakuEnd(skip); toast(`確変おわり (${n} 年つづいた)`); }
+    await w(t >= 4 ? 900 : 550);
+    busy = false; cut = null;
     await next();
   }
-  const miss = () => { const a = [0, 1 + Math.floor(Math.random() * 2), 0]; return Math.random() < 0.5 ? a : [1, 0, 2]; };
+  // 能力 1 つ: 色がぐるぐる回って止まる → バーが伸びる
+  async function reveal(i, t, g, oldV, injured, w, skipped) {
+    const row = $('#r' + i); if (!row) return; const chip = $('.chip', row);
+    row.classList.add('act');
+    if (!injured) {
+      const dur = t >= 4 ? 950 : t === 3 ? 520 : 260; const t0 = Date.now(); let k = 0;
+      while (!skipped() && Date.now() - t0 < dur) { const x = k++ % 6; chip.className = 'chip t' + x; chip.textContent = SYM[x]; if (k % 2) sfx.tick(); await sleep(t >= 4 && Date.now() - t0 > dur * 0.6 ? 120 : 55); }
+    }
+    chip.className = 'chip t' + (injured ? 'i' : t); chip.textContent = injured ? '✚' : SYM[t];
+    const v = L.stats[i], em = $('em', row), u = $('u', row);
+    em.style.width = v + '%';
+    if (g > 0) { u.style.left = oldV + '%'; u.style.width = g + '%'; u.className = 'u' + t; }
+    $('.sv', row).innerHTML = statText(i);
+    const pl = $('.plus', row); pl.textContent = g > 0 ? '+' + g : g < 0 ? String(g) : '±0'; pl.className = 'plus p' + (injured ? 'i' : t);
+    row.classList.remove('act'); row.classList.add('h' + (injured ? 'i' : t));
+    if (!injured) (t ? sfx.win(t) : sfx.stop());
+    await w(injured ? 120 : t >= 4 ? 520 : t === 3 ? 320 : 170);
+  }
   function popGain(ev) {
     const el = document.createElement('div'); el.className = 'gain t' + ev.tier + (ev.injured ? ' bad' : '');
-    el.innerHTML = ev.injured ? 'ケガ…<small>総合 ' + ev.gain + '</small>' : `<b>${T[ev.tier].name}</b>${ev.gain > 0 ? '+' + ev.gain : '±0'}`;
+    el.innerHTML = ev.injured ? 'ケガ…<small>総合 ' + ev.gain + '</small>' : `<small>総合</small>${ev.gain > 0 ? '+' + ev.gain : '±0'}`;
     $('.slot').append(el); setTimeout(() => el.remove(), 1500);
   }
   // 監督・仲間のひとこと (オリジナル)
@@ -158,10 +164,20 @@
     document.body.append(el); sfx.big(); await sleep(t === 5 ? 1300 : 900); el.remove();
   }
   function flash() { const el = document.createElement('div'); el.className = 'flash'; document.body.append(el); setTimeout(() => el.remove(), 900); }
-  async function rushIn() {
-    const el = document.createElement('div'); el.className = 'rushin'; el.innerHTML = '<b>成長期<br>RUSH</b><span>赤以上が続く・継続率 60%</span>';
-    document.body.append(el); sfx.fan(); await sleep(1700); el.remove();
-    $('.slot').classList.add('rush'); const rb = $('#rb'); rb.hidden = false; $('b', rb).textContent = L.rush;
+  // 確変: 突入・継続・おわり
+  async function kakuIn(why, skip) {
+    const el = document.createElement('div'); el.className = 'kakuin';
+    el.innerHTML = `<span>${why === 'rainbow' ? '虹が出た！' : '金から昇格！'}</span><b>確変<br>突入</b><span>確変中は全部の能力が 青以上・虹で継続確定</span>`;
+    if (!skip) { document.body.append(el); sfx.fan(); flash(); await sleep(1800); el.remove(); }
+    $('.slot').classList.add('kaku'); $('#lamp').classList.add('kk'); const kb = $('#kkb'); kb.hidden = false; kb.innerHTML = kakuText();
+  }
+  async function kakuCont(sure, skip) {
+    if (!skip) { const el = document.createElement('div'); el.className = 'kakuc' + (sure ? ' sure' : ''); el.innerHTML = `<b>${sure ? '虹で継続 確定！' : '確変 継続！'}</b>`; document.body.append(el); sfx.win(sure ? 5 : 4); await sleep(1100); el.remove(); }
+    const kb = $('#kkb'); kb.hidden = false; kb.innerHTML = kakuText();
+  }
+  async function kakuEnd(skip) {
+    if (!skip) { const el = document.createElement('div'); el.className = 'kakuc end'; el.innerHTML = '<b>確変 終了</b>'; document.body.append(el); sfx.bad(); await sleep(900); el.remove(); }
+    $('.slot').classList.remove('kaku'); $('#lamp').classList.remove('kk'); $('#kkb').hidden = true;
   }
 
   // ───────── 年のあとに起きること (分かれ道・高校の立場・夏・進路) ─────────
@@ -238,7 +254,7 @@
           ${L.college ? `<li><span>大学</span>${L.colDraft ? 'ドラフト指名' : '4 年間やりきった'}</li>` : ''}
           ${d ? `<li><span>プロ</span>${d.ikusei ? `育成 ${d.round}位` : `ドラフト ${d.round}位`}${fin.pro ? `・${esc(fin.pro.line)}・${fin.pro.age}歳で引退` : ''}</li>` : ''}
         </ul>
-        <div class="dna"><span>素質 設定${L.set + 1}</span><span>成長の型 ${KY.TYPES[L.type].name}</span><span>虹 ${L.rainbows}・金 ${L.golds}${L.rushes ? '・RUSH' : ''}</span></div>
+        <div class="dna"><span>素質 設定${L.set + 1}</span><span>成長の型 ${KY.TYPES[L.type].name}</span><span>虹 ${L.rainbows}・金 ${L.golds}</span>${L.rushes ? `<span>確変 ${L.rushes} 回・${L.log.filter((e) => e.inRush).length} 年</span>` : ''}</div>
       </div>
       ${isBest && st.lives > 1 ? '<p class="newbest">🎉 自己ベスト更新！</p>' : ''}
       <div class="acts"><button class="spin" id="again">もう1回<small>${st.lives + 1}回目の人生へ</small></button><button class="ghost" id="save">画像を保存</button><button class="ghost" id="top">はじめの画面</button></div></section>`;
@@ -279,9 +295,11 @@
         <table><tr><th>できごと</th><th>割合</th><th></th></tr>
         ${row('プロ野球選手になる', c((x) => x.res.draft))}${row('　高校から', c((x) => x.res.route === 'pro-hs'))}${row('　大学から', c((x) => x.res.route === 'pro-col'))}${row('　ドラフト1位', c((x) => x.res.draft && !x.res.draft.ikusei && x.res.draft.round === 1))}
         ${row('甲子園でベンチ入り', c((x) => x.res.summer.koshien))}${row('大学で野球を続ける', c((x) => x.college))}
-        ${row('金が 1 回以上', c((x) => x.golds > 0))}${row('虹が 1 回以上 (成長期RUSH)', c((x) => x.rainbows > 0))}</table>
-        <h3>素質 (設定)</h3><table><tr><th>設定</th><th>なる割合</th><th>金</th><th>虹</th></tr>${KY.SETTINGS.map((s, i) => { const sum = s.w.reduce((a, b) => a + b, 0); return `<tr><td>設定${i + 1}</td><td>${s.rate}%</td><td>${((s.w[4] / sum) * 100).toFixed(1)}%</td><td>${((s.w[5] / sum) * 100).toFixed(1)}%</td></tr>`; }).join('')}</table>
-        <p class="note">成長の型: 早熟 25%・ふつう 50%・晩成 25%。強豪 (クラブ・私立) は金と虹が 1.35〜1.45 倍出やすい。成長期RUSH は虹で入り、1 年ごとに 60% で続く (そのあいだは赤以上)。</p></section>`;
+        ${row('金が 1 回以上', c((x) => x.golds > 0))}${row('虹が 1 回以上', c((x) => x.rainbows > 0))}${row('確変に入る', c((x) => x.rushes > 0))}</table>
+        <h3>素質 (設定) ごと</h3><p class="note">能力 1 つぶんの色の確率 (中学までのふつうの年)。設定が高いほど、いい色が出て・よく伸び・確変に入りやすく続きやすい。</p>
+        <table class="set"><tr><th>設定</th><th>なる</th><th>金</th><th>虹</th><th>伸び</th><th>金→確変</th><th>継続</th></tr>${KY.SETTINGS.map((s, i) => { const sum = s.w.reduce((a, b) => a + b, 0); return `<tr><td>${i + 1}</td><td>${s.rate}%</td><td>${((s.w[4] / sum) * 100).toFixed(1)}%</td><td>${((s.w[5] / sum) * 100).toFixed(2)}%</td><td>×${s.pm}</td><td>${Math.round(s.kIn * 100)}%</td><td>${Math.round(s.kCont * 100)}%</td></tr>`; }).join('')}</table>
+        <h3>設定ごとの結果</h3><table><tr><th>設定</th><th>総合 (中央)</th><th>確変</th><th>甲子園</th><th>プロ</th></tr>${[0, 1, 2, 3, 4, 5].map((k) => { const a = Ls.filter((x) => x.set === k), m = a.length || 1, ov = a.map((x) => KY.ovr(x)).sort((p, q) => p - q); const pc = (f) => ((a.filter(f).length / m) * 100).toFixed(1) + '%'; return `<tr><td>設定${k + 1}</td><td>${ov[ov.length >> 1] || '―'}</td><td>${pc((x) => x.rushes > 0)}</td><td>${pc((x) => x.res.summer.koshien)}</td><td>${pc((x) => x.res.draft)}</td></tr>`; }).join('')}</table>
+        <p class="note">確変: 虹が出たら必ず・金が出たら設定の確率で入る。確変中は 5 つの能力がすべて青以上 (赤・金が中心)。年の終わりに設定の継続率で続く (確変中に虹が出たら継続確定)。ケガは確変中はなし。成長の型: 早熟 25%・ふつう 50%・晩成 25%。強豪 (クラブ・私立) は金と虹が 1.35〜1.45 倍出やすい。</p></section>`;
       wireBack();
     }, 30);
   }
@@ -300,8 +318,8 @@
   }
   function viewHow() {
     app.innerHTML = `<section class="page">${back()}<h2>遊び方</h2><ol class="how">
-      <li>名前と、野手か投手かをえらんで「はじめる」。</li><li>1 年に 1 回スロットを回します。色で伸びが決まる: 白 → 青 → 緑 → 赤 → 金 → 虹。</li>
-      <li>見えない「素質 (設定 1〜6)」と「成長の型 (早熟・ふつう・晩成)」で、色の出やすさと伸びる時期がちがいます。結果の画面でわかります。</li>
+      <li>名前と、野手か投手かをえらんで「はじめる」。</li><li>「練習する」で 1 年すすみます。5 つの能力がそれぞれ色を引いて伸びる: 白 → 青 → 緑 → 赤 → 金 → 虹 (いい色の能力ほどあとに出ます)。</li><li><b>確変</b>: 虹が出ると必ず、金が出ると確率で突入。確変中はすべての能力が青以上で、年ごとに継続の抽選 (虹で継続確定)。</li>
+      <li>見えない「素質 (設定 1〜6)」があり、設定が高いほど いい色が出て・よく伸び・確変に入りやすく続きやすい (= いい選手になりやすい)。「成長の型 (早熟・ふつう・晩成)」で伸びる時期もちがいます。結果の画面でわかります。</li>
       <li>小6・中3 のあと、上位に入っていると強豪からさそいが来ます。強豪は金と虹が出やすいけれど、レギュラーはせまき門。</li>
       <li>高3 の夏の大会 → ドラフト。指名されなければ大学で 4 年続けることもできます。</li>
       <li>最後に、同じ学年の高校球児 約 ${KY.COHORT.toLocaleString()} 人の中で何位だったかが出ます。</li></ol>
