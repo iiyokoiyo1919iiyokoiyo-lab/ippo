@@ -18,13 +18,50 @@ const crypto = require('crypto');
 const { isBlockedIp, ALLOW_PRIVATE } = require('./netguard');
 
 const TTL = 3 * 3600 * 1000;
+// 利用料: 1 分 25 コイン (共通コイン ctx.cbCoins)。払った分は PAID (ユーザー → いつまで使えるか) に残す。ページを読むときと、画面からの合図 (/api/px/tick) で次の 1 分を払う
+const FEE = 25, FEE_MS = 60e3;
+const PAID = new Map();
+let COINS = null;
+function charge(uid) {
+  const now = Date.now();
+  if ((PAID.get(uid) || 0) > now) return true;
+  try { if (!COINS || !COINS.spend(uid, FEE)) return false; } catch { return false; }
+  PAID.set(uid, now + FEE_MS);
+  return true;
+}
+const coinsOf = (uid) => { try { return COINS ? COINS.get(uid) : 0; } catch { return 0; } };
+// YouTube: 動画はプロキシを通さず、IppO の画面の公式の埋めこみプレイヤー (youtube-nocookie.com) で見せる
+const YT_HOST = /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/i;
+function ytInfo(u) {
+  let x; try { x = new URL(u); } catch { return null; }
+  if (!YT_HOST.test(x.hostname)) return null;
+  const okId = (v) => (/^[\w-]{11}$/.test(v || '') ? v : null);
+  let id = null;
+  if (/youtu\.be$/i.test(x.hostname)) id = okId(x.pathname.split('/')[1]);
+  else if (x.pathname === '/watch') id = okId(x.searchParams.get('v'));
+  else { const mm = x.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/); if (mm) id = mm[1]; }
+  const tt = String(x.searchParams.get('t') || x.searchParams.get('start') || '');
+  const hms = tt.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+  const t = hms ? (+hms[1] || 0) * 3600 + (+hms[2] || 0) * 60 + (+hms[3] || 0) : 0;
+  const q = x.pathname === '/results' ? String(x.searchParams.get('search_query') || x.searchParams.get('q') || '').slice(0, 200) : '';
+  return { id, t: Math.min(t, 86400), q };
+}
+function ytPage(res, js, info) {
+  const msg = JSON.stringify({ src: 'ippo-px', type: 'yt', id: info.id, t: info.t, q: info.q }).replace(/</g, '\\u003c');
+  res.status(200);
+  // ページの中の埋めこみ (親は「どこでもない場所」) にも出せるように、このページだけは枠の制限をはずす (中身はボタンと決まった合図だけ)
+  res.removeHeader('X-Frame-Options');
+  res.setHeader('Content-Security-Policy', sandboxCsp(js).replace(/frame-ancestors 'self'; /, ''));
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YouTube</title><body style="font-family:system-ui,sans-serif;padding:24px;color:#444;line-height:1.7">${js ? `<p>YouTube の動画は IppO の動画プレイヤーで見られます。</p><p><button id="b" style="font:inherit;font-weight:700;padding:10px 16px;border-radius:999px;border:0;background:#ff3b3b;color:#fff">▶ 動画プレイヤーで見る</button></p><script>var m=${msg};parent.postMessage(m,'*');document.getElementById('b').onclick=function(){m.click=1;for(var w=window.parent;;w=w.parent){try{w.postMessage(m,'*')}catch(e){}if(w===w.parent)break}}</script>` : '<p>YouTube は JavaScript を入にすると見られます (メニューの「JavaScript を動かす」)。</p>'}</body>`);
+}
 const LIM = { text: 6 << 20, pass: 80 << 20, body: 5 << 20, timeout: 20000, perMin: 600, dayBytes: 2 * 1024 ** 3, jar: 300 };
 const PORTS = new Set([80, 443, 8080, 8443]);
 const BLOCK = String(process.env.PX_BLOCK || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean); // 開けないドメイン (後ろが一致)
 const SESS = new Map(); // トークン → { uid, exp, js, jar }
 const USE = new Map(); // uid → { day, bytes, min, n }
 let DB = null;
-const CLIENT = '/games/proxy/px-client.js?v=1';
+const CLIENT = '/games/proxy/px-client.js?v=4';
 
 const MIGRATION = `
 CREATE TABLE IF NOT EXISTS px_log (
@@ -114,7 +151,7 @@ function rwHtml(html, tok, base, opt) {
   parts.push(rwMarkup(html.slice(last), tok, st));
   let out = parts.join('');
   const head = `<meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
-    (st.js ? `<script src="${CLIENT}" data-t="${encAttr(tok)}" data-u="${encAttr(base)}" data-b="${encAttr(st.base)}" data-c="${encAttr(JSON.stringify(opt.cookies || ''))}"></script>` : '');
+    (st.js ? `<base href="${encAttr(toPx(tok, st.base, st.base))}"><script src="${CLIENT}" data-t="${encAttr(tok)}" data-u="${encAttr(base)}" data-b="${encAttr(st.base)}" data-c="${encAttr(JSON.stringify(opt.cookies || ''))}"></script>` : '');
   if (/<head\b[^>]*>/i.test(out)) out = out.replace(/<head\b[^>]*>/i, (h) => h + head);
   else if (/<html\b[^>]*>/i.test(out)) out = out.replace(/<html\b[^>]*>/i, (h) => h + head);
   else out = head + out;
@@ -189,7 +226,7 @@ function decompress(stream, enc) {
 const PASS_HEADERS = ['content-type', 'content-length', 'content-encoding', 'content-range', 'accept-ranges', 'etag', 'last-modified', 'content-disposition', 'content-language', 'vary', 'expires'];
 
 function sandboxCsp(js) {
-  return `sandbox ${js ? 'allow-scripts ' : ''}allow-forms allow-popups allow-modals allow-downloads; default-src 'self' data: blob: 'unsafe-inline'${js ? " 'unsafe-eval'" : ''}; ${js ? '' : "script-src 'none'; "}frame-ancestors 'self'; form-action 'self'; base-uri 'none'; object-src 'none'`;
+  return `sandbox ${js ? 'allow-scripts ' : ''}allow-forms allow-popups allow-modals allow-downloads; default-src 'self' data: blob: 'unsafe-inline'${js ? " 'unsafe-eval'" : ''}; ${js ? '' : "script-src 'none'; "}frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'`;
 }
 
 async function handle(req, res) {
@@ -197,13 +234,17 @@ async function handle(req, res) {
   const tokOnly = req.originalUrl.match(/^\/px\/([A-Za-z0-9_-]{20,64})\/__c$/);
   const tok = (m || tokOnly || [])[1];
   const s = tok && SESS.get(tok);
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // ページは「どこでもない場所」(Origin: null) から credentials つきで読みに来ることがある (X など)。IppO のクッキーでは本人を確かめないので、送られた Origin をそのまま返してよい
+  if (req.headers.origin) { res.setHeader('Access-Control-Allow-Origin', req.headers.origin); res.setHeader('Access-Control-Allow-Credentials', 'true'); res.setHeader('Vary', 'Origin'); }
+  else res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Expose-Headers', 'x-px-c');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Cache-Control', 'private, no-store');
   if (!s || s.exp < Date.now()) return errPage(res, 403, 'IppO ブラウザの接続が切れました。IppO の画面から開き直してください。');
   if (!usageOk(s.uid)) return errPage(res, 429, '使いすぎのため、しばらく使えません (1 分 600 回・1 日 2GB まで)。');
   // ページのスクリプトが document.cookie に書いたクッキー
+  if (!tokOnly && !charge(s.uid)) return errPage(res, 402, `共通コインが足りません。IppO ブラウザは 1 分 ${FEE} コインです。`);
   if (tokOnly) {
     try { const b = JSON.parse((await readBody(req, 16384)).toString('utf8')); if (b && typeof b.u === 'string' && /^https?:/.test(b.u) && typeof b.c === 'string' && !/httponly/i.test(b.c)) jarSet(s.jar, b.u, b.c.slice(0, 4096)); } catch {}
     return res.status(204).end();
@@ -223,12 +264,17 @@ async function handle(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) { try { body = await readBody(req, LIM.body); } catch (e) { return errPage(res, 413, e.message); } }
   const dest = req.headers['sec-fetch-dest'];
   const isDoc = dest === 'document' || dest === 'iframe';
+  if (isDoc && req.method === 'GET') { const yt = ytInfo(target.href); if (yt) { if (DB) { try { DB.prepare('INSERT INTO px_log (user_id, host, at) VALUES (?, ?, ?)').run(s.uid, hostname.slice(0, 255), Date.now()); } catch {} } return ytPage(res, s.js, yt); } }
   if (isDoc && DB) { try { DB.prepare('INSERT INTO px_log (user_id, host, at) VALUES (?, ?, ?)').run(s.uid, hostname.slice(0, 255), Date.now()); } catch {} }
 
   const headers = { host: target.host, 'accept-encoding': 'gzip, deflate, br' };
   for (const k of ['accept', 'accept-language', 'user-agent', 'content-type', 'range', 'if-none-match', 'if-modified-since', 'cache-control', 'pragma', 'x-requested-with']) if (req.headers[k]) headers[k] = req.headers[k];
+  // ページのスクリプトが付けたヘッダー (X の authorization・x-csrf-token・x-guest-token など) も渡す。IppO の本人確認はクッキーなので、ここに IppO の秘密は入らない
+  if (req.headers.authorization) headers.authorization = req.headers.authorization;
+  for (const k of Object.keys(req.headers)) if (/^x-/.test(k) && !/^x-(forwarded|real-ip|px-)/.test(k) && Object.keys(headers).length < 60) headers[k] = String(req.headers[k]).slice(0, 8192);
   if (body) headers['content-length'] = String(body.length);
-  const ref = req.headers.referer && fromPx(req.headers.referer);
+  let ref = req.headers.referer && fromPx(req.headers.referer);
+  if (!ref && req.headers['x-px-page'] && /^https?:\/\//.test(req.headers['x-px-page'])) { try { ref = new URL(String(req.headers['x-px-page']).slice(0, 2048)).href; } catch {} }
   // ページは「どこでもない場所」で動くので、ブラウザは参照元を送ってこない (送っても null)。相手には同じサイトの中から来たように見せる (画像の直リンク防止などのため)
   if (ref) { headers.referer = ref; if (req.headers.origin) headers.origin = new URL(ref).origin; }
   else if (!isDoc) { headers.referer = target.origin + '/'; if (req.headers.origin) headers.origin = target.origin; }
@@ -242,6 +288,8 @@ async function handle(req, res) {
     for (const line of [].concat(r.headers['set-cookie'] || [])) { try { jarSet(s.jar, target.href, line); } catch {} }
     const ctype = String(r.headers['content-type'] || '');
     res.status(r.statusCode);
+    // ページの document.cookie に、通信で新しく来たクッキー (HttpOnly 以外) を伝える (X の ct0 など)
+    if (r.headers['set-cookie']) { const c = jarGet(s.jar, target.href, false); if (c) res.setHeader('x-px-c', encodeURIComponent(c).slice(0, 7000)); }
     res.removeHeader('Content-Security-Policy');
     res.setHeader('Content-Security-Policy', sandboxCsp(s.js));
     if (r.headers.location) res.setHeader('Location', toPx(tok, r.headers.location, target.href));
@@ -276,10 +324,20 @@ async function handle(req, res) {
 // /px/ は express.json や静的ファイルより前につなぐ (送られた本文をそのまま相手に渡すため)
 function mount(app) {
   app.all(/^\/px\//, (req, res) => { handle(req, res).catch(() => errPage(res, 500, 'うまく開けませんでした。')); });
+  // プロキシのページは本物のパス (例: /i/flow/login) を名のるので、もどる・すすむで枠がそのパスを IppO に読みに来ることがある。
+  // IppO が枠で開くのは /games/ だけなので、それ以外を枠で読みに来たら、IppO ブラウザの画面に開き直してもらう
+  app.get(/^\/(?!games\/|px\/|api\/)/, (req, res, next) => {
+    if (req.headers['sec-fetch-dest'] !== 'iframe') return next();
+    res.setHeader('Cache-Control', 'no-store');
+    // このページだけ IppO 自身の枠に出せるようにする (中身は決まった文字と /games/proxy/px-lost.js だけ)
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+    res.type('html').send('<!doctype html><meta charset="utf-8"><title>IppO ブラウザ</title><p style="font-family:system-ui;padding:20px;color:#666">開き直しています…</p><script src="/games/proxy/px-lost.js"></script>');
+  });
 }
 
 function api(app, ctx) {
-  const { db } = ctx; DB = db;
+  const { db } = ctx; DB = db; COINS = ctx.cbCoins || null;
   db.migrate('2026-12-11-proxy', MIGRATION);
   const TESTERS = new Set(String(process.env.PX_TESTERS ?? 'RCN413').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
   const isTester = (u) => !!u && (TESTERS.has('*') || TESTERS.has(String(u.username).toLowerCase()));
@@ -290,21 +348,28 @@ function api(app, ctx) {
     const uid = req.user.id, js = req.body && req.body.js === false ? false : true, now = Date.now();
     let found = null;
     for (const [t, s] of SESS) { if (s.exp < now) SESS.delete(t); else if (s.uid === uid) found = [t, s]; }
-    if (found && found[1].exp - now > 30 * 60e3) { found[1].js = js; return res.json({ token: found[0], js, exp: found[1].exp }); }
+    const info = { fee: FEE, coins: coinsOf(uid), paidUntil: PAID.get(uid) || 0 };
+    if (found && found[1].exp - now > 30 * 60e3) { found[1].js = js; return res.json({ token: found[0], js, exp: found[1].exp, ...info }); }
     const token = crypto.randomBytes(24).toString('base64url');
     const jar = found ? found[1].jar : [];
     if (found) SESS.delete(found[0]);
     SESS.set(token, { uid, exp: now + TTL, js, jar });
-    res.json({ token, js, exp: now + TTL });
+    res.json({ token, js, exp: now + TTL, ...info });
   });
+  // 使っているあいだの合図 (画面が見えていて、ページか YouTube のプレイヤーを開いているとき 20 秒ごと)。切れていたら次の 1 分を払う
+  app.post('/api/px/tick', (req, res) => {
+    const uid = req.user.id, ok = charge(uid);
+    res.status(ok ? 200 : 402).json({ ok, fee: FEE, coins: coinsOf(uid), paidUntil: PAID.get(uid) || 0, error: ok ? undefined : `共通コインが足りません (1 分 ${FEE} コイン)` });
+  });
+  app.get('/api/px/status', (req, res) => res.json({ fee: FEE, coins: coinsOf(req.user.id), paidUntil: PAID.get(req.user.id) || 0 }));
   // ほかのサイトのクッキーを消す (ログアウトのかわり)
   app.post('/api/px/clear', (req, res) => { for (const s of SESS.values()) if (s.uid === req.user.id) s.jar.length = 0; res.json({ ok: true }); });
   // 30 日より前の記録を消す
   const purge = () => { try { db.prepare('DELETE FROM px_log WHERE at < ?').run(Date.now() - 30 * 86400e3); } catch {} };
   purge(); setInterval(purge, 3600e3).unref();
-  setInterval(() => { const now = Date.now(); for (const [t, s] of SESS) if (s.exp < now) SESS.delete(t); }, 10 * 60e3).unref();
+  setInterval(() => { const now = Date.now(); for (const [t, s] of SESS) if (s.exp < now) SESS.delete(t); for (const [u, p] of PAID) if (p < now) PAID.delete(u); }, 10 * 60e3).unref();
 }
 
 module.exports = api;
 module.exports.mount = mount;
-module.exports._test = { rwHtml, rwCss, toPx, fromPx, jarSet, jarGet };
+module.exports._test = { rwHtml, rwCss, toPx, fromPx, jarSet, jarGet, ytInfo };

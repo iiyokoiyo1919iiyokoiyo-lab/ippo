@@ -266,6 +266,10 @@
 - JavaScript の切りかえ (メニュー・localStorage `px_js`): 切りだと script とイベント属性を消し、sandbox に allow-scripts を付けない (もどる/すすむは使えない)
 - 使いすぎ防止 (`LIM`): 1 人 1 分 600 リクエスト・1 日 2GB・HTML/CSS 6MB・ほかは 80MB・本文 5MB・20 秒で打ち切り。WebSocket には対応しない
 - 記録: 開いたページ (document / iframe) のドメインと時刻だけ表 `px_log` (マイグレーション `2026-12-11-proxy`) に 30 日 (悪用を調べるため。URL 全体・中身は残さない)。はじめの画面に注意書き (記録すること・違法な使い方や学校・会社のネットワークの決まりを破る使い方は禁止)
+- 利用料 (2026-12-11): 1 分 25 共通コイン (`proxy.js` の `FEE`・`ctx.cbCoins.spend`)。払った時刻はメモリ `PAID` (ユーザー → いつまで)。`/px/` を読むとき切れていれば次の 1 分を払い、払えなければ 402。画面はページか動画を開いて見えているあいだ 20 秒ごとに `POST /api/px/tick` (動画は /px/ を通らないので)。足りないと「共通コインが足りません」の窓。残りは `/api/px/session`・`/tick`・`GET /api/px/status` の `coins`
+- YouTube (2026-12-11): 動画はプロキシを通さず、画面 (`px.js`) の公式の埋めこみ `youtube-nocookie.com/embed/<id>` で再生 (`#yt`・`referrerpolicy` つき・frame-src は前から許可)。アドレスバーに watch / youtu.be / shorts / embed / live を入れるとプレイヤー・youtube.com の検索やトップは DuckDuckGo の `site:youtube.com` 検索。プロキシのページから YouTube を開くと、サーバー (`ytInfo`・`ytPage`) が小さなページを返して親に `{type:'yt', id}` を送る (ページの中の埋めこみは「▶ 動画プレイヤーで見る」を押したときだけ・このページだけ枠の制限をはずす)
+- X などの SPA (2026-12-11): `px-client.js` がページの URL のパスを本物と同じにする (`history.replaceState`。相対 URL は差しこんだ `<base href="/px/...">` で読む・CSP は `base-uri 'self'`)。ページを離れるとき (`pagehide`) は /px/ の形にもどす。それでも枠が本物のパスで IppO を読みに来たら (`sec-fetch-dest: iframe` で /games/・/px/・/api/ 以外)、`px-lost.js` が親に知らせて開き直す。`getAttribute` は元の URL を返す (X の読みこみが元の URL と見比べる)。ページのスクリプトが付けた `authorization`・`x-*` ヘッダーも相手に渡す (`x-forwarded*`・`x-px-*` はのぞく)。どのページからの通信かは `x-px-page` (Origin・Referer に使う)。通信で来たクッキーは `x-px-c` でページの document.cookie に伝える (X の ct0)。`Origin` つきの通信には `Access-Control-Allow-Origin` に同じ値 + credentials
+- X のログイン画面は出て、ユーザー名は X に送られるが、テスト環境では X が「Something went wrong」を返した (データセンターの IP を X がはじいている可能性。本番で本物のアカウントで確かめる)。Google でログインのボタンは入れ子の枠なので出ない
 - 確かめるとき: この環境は外のサイトに直接つながらないことがあるので、手元のテスト用サイト (127.0.0.1:8080) を `VB_ALLOW_PRIVATE=1` で開く (本番では設定しない)
 
 ## そのほか

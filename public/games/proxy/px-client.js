@@ -13,19 +13,32 @@
     if (s.indexOf(P) === 0) return s;
     if (s.indexOf(ORIGIN + P) === 0) return s.slice(ORIGIN.length);
     var x; try { x = new URL(s, BASE); } catch (e) { return u; }
+    // location から作った URL (IppO のアドレス + 本物のパス) は、本物のサイトのものとして読む
+    if (x.origin === ORIGIN) { try { x = new URL(x.pathname + x.search + x.hash, BASE); } catch (e) { return u; } }
     if (x.protocol !== 'http:' && x.protocol !== 'https:') return u;
     return P + x.protocol.slice(0, -1) + '/' + x.host + x.pathname + x.search + x.hash;
   }
-  function real(u) { try { var x = new URL(u, location.href), m = x.pathname.match(/^\/px\/[^/]+\/(https?)\/([^/]+)(\/.*)?$/); return m ? m[1] + '://' + m[2] + (m[3] || '/') + x.search + x.hash : u; } catch (e) { return u; } }
+  function real(u) { try { var x = new URL(u, location.href); if (x.origin === ORIGIN && x.pathname.indexOf('/px/') !== 0) return new URL(x.pathname + x.search + x.hash, BASE).href; var m = x.pathname.match(/^\/px\/[^/]+\/(https?)\/([^/]+)(\/.*)?$/); return m ? m[1] + '://' + m[2] + (m[3] || '/') + x.search + x.hash : u; } catch (e) { return u; } }
   window.__ippoPx = { px: px, real: real };
 
   // fetch・XHR・sendBeacon・window.open
   var of = window.fetch;
   if (of) window.fetch = function (input, init) {
-    try { if (input instanceof Request) input = new Request(px(input.url), input); else input = px(input); } catch (e) {}
-    return of.call(this, input, init);
+    try { if (input instanceof Request) input = new Request(px(input.url), input); else { input = px(input); init = withPage(init); } } catch (e) {}
+    return of.call(this, input, init).then(function (r) { try { took(r.headers.get('x-px-c')); } catch (e) {} return r; });
   };
+  // 本文やヘッダーつきの通信には、どのページから送ったか (x-px-page) を付ける (サーバーが相手に Origin・Referer として渡す)
+  function withPage(init) {
+    if (!init || (!init.body && !init.headers && !/^(post|put|patch|delete)$/i.test(init.method || ''))) return init;
+    var o = {}; for (var k in init) o[k] = init[k];
+    try { var h = new Headers(init.headers || {}); h.set('x-px-page', pageUrl()); o.headers = h; } catch (e) {}
+    return o;
+  }
+  function pageUrl() { return real(location.href); }
+  function took(h) { if (!h) return; try { String(decodeURIComponent(h)).split(/;\s*/).forEach(function (p) { var i = p.indexOf('='); if (i > 0) jar[p.slice(0, i)] = p.slice(i + 1); }); } catch (e) {} }
   var xo = XMLHttpRequest.prototype.open;
+  var xs = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function () { var x = this; try { x.setRequestHeader('x-px-page', pageUrl()); } catch (e) {} try { x.addEventListener('readystatechange', function () { if (x.readyState === 2) { try { took(x.getResponseHeader('x-px-c')); } catch (e) {} } }); } catch (e) {} return xs.apply(this, arguments); };
   XMLHttpRequest.prototype.open = function (m, u) { var a = Array.prototype.slice.call(arguments); a[1] = px(u); return xo.apply(this, a); };
   if (navigator.sendBeacon) { var sb = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = function (u, d) { return sb(px(u), d); }; }
   var wo = window.open; window.open = function (u) { var a = Array.prototype.slice.call(arguments); if (a.length) a[0] = px(u); return wo.apply(window, a); };
@@ -49,9 +62,24 @@
     if (URLA[k]) v = px(v); else if (k === 'srcset' || k === 'imagesrcset') v = srcset(v); else if (k === 'target' && /^_(top|parent)$/i.test(v)) v = '_self';
     return sa.call(this, n, v);
   };
+  // ページの URL のパスを本物と同じにする (X などのページの中の道案内は location.pathname を見るため)。相対 URL は <base> (/px/...) で読む
+  var baseEl = null;
+  function setBase() { try { if (!baseEl) baseEl = document.querySelector('base'); if (baseEl) sa0.call(baseEl, 'href', px(BASE)); } catch (e) {} }
+  var sa0 = Element.prototype.setAttribute;
+  try { var b0 = new URL(BASE), r0 = new URL(REAL); if (b0.host === r0.host) { BASE = r0.href; history.replaceState(history.state, '', r0.pathname + r0.search + r0.hash); } } catch (e) {}
+  // ほかのページへ移るときは、履歴の URL を /px/ の形にもどしておく (もどる・すすむで正しく読み直せるように)
+  window.addEventListener('pagehide', function () { try { if (location.pathname.indexOf('/px/') !== 0) history.replaceState(history.state, '', px(new URL(location.pathname + location.search + location.hash, BASE).href)); } catch (e) {} });
+  window.addEventListener('pageshow', function (e) { if (!e.persisted) return; try { var r = new URL(real(location.href)); if (r.host === new URL(BASE).host) history.replaceState(history.state, '', r.pathname + r.search + r.hash); } catch (er) {} });
+  window.addEventListener('popstate', function () { try { if (location.pathname.indexOf('/px/') !== 0) { BASE = new URL(location.pathname + location.search + location.hash, BASE).href; setBase(); } } catch (e) {} });
+  // getAttribute は書きかえる前の URL を返す (ページのスクリプトが元の URL と見比べることがあるため。例: X の読みこみ)
+  var ga = Element.prototype.getAttribute;
+  Element.prototype.getAttribute = function (n) {
+    var v = ga.call(this, n), k = String(n).toLowerCase();
+    return v && (k === 'href' || k === 'src' || k === 'action') && v.indexOf(P) === 0 ? real(v) : v;
+  };
   // 履歴 (pushState の URL も /px/ に)
   ['pushState', 'replaceState'].forEach(function (k) {
-    var o = history[k]; history[k] = function (st, t, u) { try { if (u != null) { var abs = new URL(u, BASE).href; BASE = abs; return o.call(history, st, t, px(abs)); } return o.call(history, st, t); } catch (e) { try { return o.call(history, st, t); } catch (e2) {} } finally { tell(); } };
+    var o = history[k]; history[k] = function (st, t, u) { try { if (u != null) { var abs = new URL(u, BASE), same = abs.host === new URL(BASE).host; if (same) { BASE = abs.href; setBase(); } return o.call(history, st, t, same ? abs.pathname + abs.search + abs.hash : px(abs.href)); } return o.call(history, st, t); } catch (e) { try { return o.call(history, st, t); } catch (e2) {} } finally { tell(); } };
   });
 
   // document.cookie: サーバーの入れ物にもある分 (HttpOnly 以外) を初めに受けとり、書いたものはサーバーにも送る

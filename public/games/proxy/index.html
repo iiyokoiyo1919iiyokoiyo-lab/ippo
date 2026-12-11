@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IppO ブラウザ</title>
-<link rel="stylesheet" href="px.css?v=1">
+<link rel="stylesheet" href="px.css?v=2">
 </head>
 <body>
 <header class="bar">
@@ -19,6 +19,7 @@
 <div id="pop" class="pop" hidden>
   <label class="sw"><input type="checkbox" id="js"> <span>JavaScript を動かす</span></label>
   <p class="hint">切ると軽く・安全になりますが、動かないサイトがふえます</p>
+  <div class="fee">🪙 <b id="coins">-</b> コイン <span>・1 分 25 コイン</span></div>
   <button id="home">🏠 はじめの画面</button>
   <button id="clear">🍪 サイトのログイン情報 (クッキー) を消す</button>
   <button id="open">↗ 本物のサイトを新しいタブで開く</button>
@@ -26,16 +27,28 @@
 <main id="start">
   <h1>IppO ブラウザ</h1>
   <p class="lead">IppO のサーバーが代わりにページを取りに行きます。相手のサイトには、あなたの IP アドレスではなく IppO のサーバーが見えます。</p>
+  <div class="feebox">利用料 <b>1 分 25 コイン</b> (共通コイン)・いまの残り <b id="coins2">-</b> コイン<small>ページや動画を開いて画面を見ているあいだだけ、1 分ごとにかかります</small></div>
+  <div class="ytbox"><form id="ytq"><input id="ytin" type="search" placeholder="YouTube で検索" enterkeyhint="search" autocomplete="off"><button>▶ 検索</button></form><small>youtube.com の動画のリンク (watch・youtu.be・shorts) も、そのまま動画プレイヤーで開きます</small></div>
   <div id="recent"></div>
   <ul class="rules">
     <li>使ったサイトの<b>ドメイン</b> (例: example.com) と時刻は、悪用を調べるために運営が 30 日間記録します。</li>
     <li>法律に反する使い方・ほかの人やサービスへの攻撃・学校や会社のネットワークの決まりを破る使い方は禁止です。</li>
     <li>サイトのログイン情報 (クッキー) は IppO のサーバーのメモリに 3 時間ほど置かれます。大事なアカウントへのログインはおすすめしません。</li>
-    <li>動画の配信サービスや、むずかしい作りのサイトは動かないことがあります。</li>
+    <li>YouTube の動画は IppO のサーバーを通さず、YouTube 公式の埋めこみプレイヤー (youtube-nocookie.com) で再生します。動画は YouTube から直接とどくので、YouTube にはあなたの IP アドレスが見えます。埋めこみを許していない動画は「YouTube で開く」から見てください。</li>
+    <li>ほかの動画の配信サービスや、むずかしい作りのサイトは動かないことがあります。</li>
   </ul>
 </main>
 <iframe id="view" title="ページ" hidden></iframe>
+<section id="yt" hidden>
+  <div class="ytwrap"><iframe id="ytf" title="YouTube の動画" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <div class="ytinfo">
+    <form id="ytq2"><input id="ytin2" type="search" placeholder="YouTube で検索" enterkeyhint="search" autocomplete="off"><button>検索</button></form>
+    <div class="ytbtns"><button id="ytopen">↗ YouTube で開く</button><button id="ytback">‹ 前のページ</button></div>
+    <p class="hint">再生できないときは、その動画が埋めこみを許していません。「YouTube で開く」から見てください。動画を見ているあいだも 1 分 25 コインかかります。</p>
+  </div>
+</section>
+<div id="nocoin" class="nocoin" hidden><div><b>共通コインが足りません</b><p>IppO ブラウザは 1 分 25 コインです。ぶんバト・ISE&amp;S・パズリエなどでコインをためてから使ってください。</p><button id="nocoinok">はじめの画面へ</button></div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="px.js?v=1"></script>
+<script src="px.js?v=2"></script>
 </body>
 </html>
