@@ -31,6 +31,7 @@ app.use((req, res, next) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+require('./proxy').mount(app); // IppO ブラウザ (ウェブプロキシ) のページ /px/。本文をそのまま渡すため express.json・静的ファイルより前
 // 画面のファイルの版 (index.html の中身から作る)。開きっぱなしの画面が、更新されたら読み込み直すのに使う
 const ASSET_VERSION = require('crypto').createHash('sha1').update(require('fs').readFileSync(path.join(__dirname, 'public', 'index.html'))).digest('hex').slice(0, 12);
 app.get('/api/version', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ v: ASSET_VERSION }); });
@@ -372,6 +373,7 @@ require('./quiz')(app, ctx); // 早押しクイズ「ハヤオシ」(ランク�
 require("./mc")(app, ctx); // 毎日難問「ISE&S」(テスターだけ)
 require("./pencil")(app, ctx); // ペンシルパズル「パズリエ」(毎日 3 問 + 論理パズル)
 require("./kyuji")(app, ctx); // 球児ロード (野球人生のスロット)
+require("./proxy")(app, ctx); // IppO ブラウザ (ウェブプロキシ・テスターだけ)
 require('./pachinko')(app, ctx); // デジタルパチンコ「神域ノ刻」(ゲーム内ポイントだけ・テスターだけ)
 require('./civ')(app, ctx); // CIVITAS (文明・人生シミュレーション。テスターだけ)
 require('./treasure')(app, ctx); // ミニゲーム「宝探し」(キャンパスの宝箱をみんなで探す・3D・戦いなし) // ミニゲーム「シティバトル」(街を舞台にした 3D の撃ち合い・オンライン) // ミニゲーム「ブリードモンスターズ」(配合・育成・コマンドバトル・セリ。コインはぶんぼうぐバトラーズと共用) // ミニゲーム「レート戦ポーカー」(1 対 1 のテキサスホールデム。お金・コインは賭けない)

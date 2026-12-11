@@ -257,6 +257,17 @@
 - 画面 `ky.js` (タイトル・成長のボード (能力ごとに色がぐるぐる回って止まる・いい色の能力ほどあと・ふちのランプで予告・金/虹のカットイン・確変の突入/継続/終了の演出・前の年の結果はつぎに練習するまで残す)・分かれ道・高 3 夏・ドラフト・結果のカード (選手の絵は `BBIllust`)・画像保存・確率・履歴・IppO ランキング)。とちゅうの人生と記録は localStorage (`ky_life`・`ky_stats`)
 - サーバーは記録だけ: 表 `ky_players` (マイグレーション `2026-12-10-kyuji`)・`POST /api/ky/result` (いちばんよい順位を残す・値の範囲と称号を確かめる・15 秒に 1 回)・`GET /api/ky/ranking`。コインなどの報酬はなし (結果はブラウザで決まるため)
 
+## IppO ブラウザ (ウェブプロキシ・proxy.js・public/games/proxy/)
+- URL か検索語を入れると、IppO のサーバーが代わりにページを取りに行って IppO の中で見せる (検索は DuckDuckGo の HTML 版)。相手のサイトには利用者の IP ではなくサーバーが見える。IppO の中の iframe (`#/proxy` → `/games/proxy/`・ゲーム一覧の「🌐 IppO ブラウザ」)。いまはテスターだけ (環境変数 `PX_TESTERS`・未設定なら RCN413・`*` で全員。ほかの人は API 403・一覧にも出ない)
+- ページは `/px/<トークン>/<http|https>/<ホスト>/<パス>` で配る (`mount` で express.json・静的ファイルより前につなぐ)。トークンは `POST /api/px/session` (ログイン + テスター)・3 時間・メモリだけ。取りに行ったページはクッキーなしで読みに来るので、本人はトークンで確かめる
+- **安全のしくみ (弱めない)**: 取りに行ったページは CSP の `sandbox` (allow-same-origin なし) で「どこでもない場所」として動かす → ページのスクリプトは IppO のクッキー・localStorage・ログインした状態の API・親の画面にさわれない (テストで確認: worker から IppO の `/api/me` を直接たたいても失敗)。`default-src 'self'` で外へ直接は読みに行けない・`frame-ancestors 'self'`・`Referrer-Policy: no-referrer`。内部ネットワーク宛は遮断 (`netguard.js`。DNS の答えを全部たしかめてからその IP につなぐ `safeLookup`・IP の直書きも見る)・ポートは 80/443/8080/8443 だけ・`PX_BLOCK` (カンマ区切り) のドメインは開けない
+- 書きかえ: HTML (`rwHtml`: href・src・action・srcset・style・meta refresh・`<base>`・`target=_top` → `_self`・integrity を消す・ページの CSP の meta を消す・文字コードは UTF-8 にそろえる) と CSS (`rwCss`: url()・@import)。JS の中は書きかえず、ページの先頭に入れる `px-client.js` が fetch・XHR・sendBeacon・window.open・Worker・EventSource・要素の src/href の代入・setAttribute・pushState を `/px/` に向ける。document.cookie と localStorage はページの中だけの入れ物 (cookie はサーバーにも送る `/px/<トークン>/__c`)。今の URL と題名は postMessage で親 (アドレスバー) に知らせる
+- ほかのサイトのクッキーはサーバーのメモリのトークンごとの入れ物 (`jarSet`/`jarGet`・300 こまで)。IppO のドメインには置かない。メニューの「クッキーを消す」で `POST /api/px/clear`
+- JavaScript の切りかえ (メニュー・localStorage `px_js`): 切りだと script とイベント属性を消し、sandbox に allow-scripts を付けない (もどる/すすむは使えない)
+- 使いすぎ防止 (`LIM`): 1 人 1 分 600 リクエスト・1 日 2GB・HTML/CSS 6MB・ほかは 80MB・本文 5MB・20 秒で打ち切り。WebSocket には対応しない
+- 記録: 開いたページ (document / iframe) のドメインと時刻だけ表 `px_log` (マイグレーション `2026-12-11-proxy`) に 30 日 (悪用を調べるため。URL 全体・中身は残さない)。はじめの画面に注意書き (記録すること・違法な使い方や学校・会社のネットワークの決まりを破る使い方は禁止)
+- 確かめるとき: この環境は外のサイトに直接つながらないことがあるので、手元のテスト用サイト (127.0.0.1:8080) を `VB_ALLOW_PRIVATE=1` で開く (本番では設定しない)
+
 ## そのほか
 - IppO を開いたときのカットイン: `public/index.html` の `#intro` (ロゴ・IppO の文字・帯) を `style.css` の CSS だけで動かす (約 1.75 秒で上へ抜ける・JS なしでも消える)。タップかキーで飛ばせる・`app.js` の `introSkip` が終わったら要素を消す。動きを減らす設定 (`prefers-reduced-motion`) では短いフェードだけ
 - 本番は Dockerfile でイメージを作る (`COPY *.js`・`public/`・`quiz-data/` だけが入る)。**サーバーが読む新しいフォルダを足したら Dockerfile にも COPY を足す** (2026-12-02 に quiz-data/ が入っておらず、起動できずに IppO 全体が開かなくなった)

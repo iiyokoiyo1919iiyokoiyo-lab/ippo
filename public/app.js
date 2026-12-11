@@ -2900,6 +2900,7 @@ function route() {
   if (h === '/mc') { setActiveNav('games'); return viewMc(); }
   if (h === '/pz') { setActiveNav('games'); return viewPz(); }
   if (h === '/kyuji') { setActiveNav('games'); return viewKy(); }
+  if (h === '/proxy') { setActiveNav('games'); return viewPx(); }
   if (h === '/civ') { setActiveNav('games'); return viewCiv(); }
   if (h === '/bounce' || h.startsWith('/bounce?')) { setActiveNav('games'); return viewBounce(new URLSearchParams(h.split('?')[1] || '').get('room')); }
   if (h === '/horse/race') { setActiveNav('games'); return viewRace(); }
@@ -3133,6 +3134,21 @@ window.addEventListener('message', (e) => {
   if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-ky') return;
   if (e.data.type === 'exit') location.hash = '#/games';
 });
+// IppO ブラウザ (ウェブプロキシ。/games/proxy/ を iframe で開く。画面いっぱい)。テスターだけ
+async function viewPx() {
+  let ok = false; try { ok = (await api('/px-access', { noAuthPrompt: true })).ok; } catch {}
+  if (!ok) { main.innerHTML = pageHead({ title: 'IppO ブラウザ', sub: 'ツール', back: '#/games' }) + `<div class="content">${emptyState({ icon: 'sparkle', title: 'まだ使えません', text: 'いまはテスターだけが使えます' })}</div>`; return; }
+  main.innerHTML = pageHead({ title: 'IppO ブラウザ', sub: 'ツール', back: '#/games' }) + '<div class="horse-wrap"></div>';
+  $('#px-frame')?.remove();
+  const frame = document.createElement('iframe'); frame.className = 'horse-frame arena-full'; frame.id = 'px-frame'; frame.src = '/games/proxy/'; frame.title = 'IppO ブラウザ';
+  document.body.append(frame); document.body.classList.add('arena-open'); window.scrollTo(0, 0);
+  viewCleanup = () => { frame.remove(); document.body.classList.remove('arena-open'); };
+}
+window.addEventListener('message', (e) => {
+  const f = $('#px-frame');
+  if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || typeof e.data !== 'object' || e.data.source !== 'ippo-px') return;
+  if (e.data.type === 'exit') location.hash = '#/games';
+});
 // ペンシルパズル「パズリエ」(/games/pencil/ を iframe で開く。画面いっぱい)。ログインしている人ならだれでも
 async function viewPz() {
   let ok = false; try { ok = (await api('/pz-access', { noAuthPrompt: true })).ok; } catch {}
@@ -3256,6 +3272,10 @@ function viewGames() {
       <span class="game-card-art mb-art" aria-hidden="true">∑</span>
       <span class="game-card-body"><b>ISE&amp;S <span class="chip chip-accent" style="font-size:10px">NEW</span></b><span>毎日の数理英コンテスト。数学・理科・英語それぞれ 5 問 (簡単〜難問) を 60 分で。教科ごとの順位表・レーティング・みんなの解法</span>
         <span class="chip chip-accent">∑ 毎日更新・レート</span></span>${icon('chevron', 'chev')}</a>
+    <a class="card game-card game-card-new" href="#/proxy" id="px-game" style="display:none">
+      <span class="game-card-art mb-art" aria-hidden="true">🌐</span>
+      <span class="game-card-body"><b>IppO ブラウザ <span class="chip chip-accent" style="font-size:10px">テスト中</span></b><span>URL を入れると IppO のサーバーが代わりにページを取りに行って表示するウェブプロキシ。相手のサイトにはあなたの IP アドレスが見えません</span>
+        <span class="chip chip-accent">🌐 ツール</span></span>${icon('chevron', 'chev')}</a>
     <a class="card game-card game-card-new" href="#/kyuji" id="ky-game" style="display:none">
       <span class="game-card-art mb-art" aria-hidden="true">⚾</span>
       <span class="game-card-body"><b>球児ロード <span class="chip chip-accent" style="font-size:10px">NEW</span></b><span>1 年に 1 回スロットを回して、小学1年から高校3年までの野球人生を 1 分で。強豪のスカウト・夏の大会・ドラフト。同じ学年の高校球児 約4万2千人の中で何位？</span>
@@ -3307,6 +3327,7 @@ function viewGames() {
   if (me) api('/bb-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#bb-game')) $('#bb-game').style.display = ''; }).catch(() => {});
   if (me) api('/mc-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#mc-game')) $('#mc-game').style.display = ''; }).catch(() => {}); // ISE&S: ログインしている人 (2026-12-10 に一般公開)
   if (me) api('/pz-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pz-game')) $('#pz-game').style.display = ''; }).catch(() => {}); // パズリエ: ログインしている人
+  if (me) api('/px-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#px-game')) $('#px-game').style.display = ''; }).catch(() => {}); // IppO ブラウザ: テスターだけ
   if (me) api('/ky-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#ky-game')) $('#ky-game').style.display = ''; }).catch(() => {}); // 球児ロード: ログインしている人
   if (me) api('/keiba-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#keiba-game')) $('#keiba-game').style.display = ''; }).catch(() => {}); // 神域ダービー: テスターだけ
   if (me) api('/pachinko-access', { noAuthPrompt: true }).then((r) => { if (r.ok && $('#pachinko-game')) $('#pachinko-game').style.display = ''; }).catch(() => {}); // 神域ノ刻: テスターだけ
