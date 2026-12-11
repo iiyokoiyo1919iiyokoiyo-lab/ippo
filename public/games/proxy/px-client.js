@@ -6,6 +6,10 @@
   var me = document.currentScript; if (!me) return;
   var T = me.getAttribute('data-t'), REAL = me.getAttribute('data-u'), BASE = me.getAttribute('data-b') || REAL;
   var P = '/px/' + T + '/', ORIGIN = location.origin;
+  // 本物のパスの形 (/<パス>?...&__px=<トークン>~<http|https>~<ホスト>)。__px はページのスクリプトには見せない URL の印
+  var TAG = (function () { var m = location.search.match(/[?&]__px=([^&#]*)/); return m ? decodeURIComponent(m[1]) : ''; })();
+  function strip(q) { var r = String(q || '').replace(/^\?/, '').split('&').filter(function (p) { return p && p.indexOf('__px=') !== 0; }).join('&'); return r ? '?' + r : ''; }
+  function tagged(path, q, hash) { if (!TAG) { try { var b = new URL(REAL); TAG = T + '~' + b.protocol.slice(0, -1) + '~' + b.host; } catch (e) {} } var s = strip(q); return path + (s ? s + '&' : '?') + '__px=' + encodeURIComponent(TAG) + (hash || ''); }
   function px(u) {
     if (u == null) return u;
     var s = String(u).trim();
@@ -14,11 +18,11 @@
     if (s.indexOf(ORIGIN + P) === 0) return s.slice(ORIGIN.length);
     var x; try { x = new URL(s, BASE); } catch (e) { return u; }
     // location から作った URL (IppO のアドレス + 本物のパス) は、本物のサイトのものとして読む
-    if (x.origin === ORIGIN) { try { x = new URL(x.pathname + x.search + x.hash, BASE); } catch (e) { return u; } }
+    if (x.origin === ORIGIN) { try { x = new URL(x.pathname + strip(x.search) + x.hash, BASE); } catch (e) { return u; } }
     if (x.protocol !== 'http:' && x.protocol !== 'https:') return u;
     return P + x.protocol.slice(0, -1) + '/' + x.host + x.pathname + x.search + x.hash;
   }
-  function real(u) { try { var x = new URL(u, location.href); if (x.origin === ORIGIN && x.pathname.indexOf('/px/') !== 0) return new URL(x.pathname + x.search + x.hash, BASE).href; var m = x.pathname.match(/^\/px\/[^/]+\/(https?)\/([^/]+)(\/.*)?$/); return m ? m[1] + '://' + m[2] + (m[3] || '/') + x.search + x.hash : u; } catch (e) { return u; } }
+  function real(u) { try { var x = new URL(u, location.href); if (x.origin === ORIGIN && x.pathname.indexOf('/px/') !== 0) return new URL(x.pathname + strip(x.search) + x.hash, BASE).href; var m = x.pathname.match(/^\/px\/[^/]+\/(https?)\/([^/]+)(\/.*)?$/); return m ? m[1] + '://' + m[2] + (m[3] || '/') + x.search + x.hash : u; } catch (e) { return u; } }
   window.__ippoPx = { px: px, real: real };
 
   // fetch・XHR・sendBeacon・window.open
@@ -62,15 +66,12 @@
     if (URLA[k]) v = px(v); else if (k === 'srcset' || k === 'imagesrcset') v = srcset(v); else if (k === 'target' && /^_(top|parent)$/i.test(v)) v = '_self';
     return sa.call(this, n, v);
   };
-  // ページの URL のパスを本物と同じにする (X などのページの中の道案内は location.pathname を見るため)。相対 URL は <base> (/px/...) で読む
-  var baseEl = null;
+  // ページは本物のパスで配られる (サーバーが /px/ から ?__px= の形に開き直す。X などのページの中の道案内は location.pathname を見るため)。相対 URL は <base> (/px/...) で読む
+  var baseEl = null, sa0 = Element.prototype.setAttribute;
   function setBase() { try { if (!baseEl) baseEl = document.querySelector('base'); if (baseEl) sa0.call(baseEl, 'href', px(BASE)); } catch (e) {} }
-  var sa0 = Element.prototype.setAttribute;
-  try { var b0 = new URL(BASE), r0 = new URL(REAL); if (b0.host === r0.host) { BASE = r0.href; history.replaceState(history.state, '', r0.pathname + r0.search + r0.hash); } } catch (e) {}
-  // ほかのページへ移るときは、履歴の URL を /px/ の形にもどしておく (もどる・すすむで正しく読み直せるように)
-  window.addEventListener('pagehide', function () { try { if (location.pathname.indexOf('/px/') !== 0) history.replaceState(history.state, '', px(new URL(location.pathname + location.search + location.hash, BASE).href)); } catch (e) {} });
-  window.addEventListener('pageshow', function (e) { if (!e.persisted) return; try { var r = new URL(real(location.href)); if (r.host === new URL(BASE).host) history.replaceState(history.state, '', r.pathname + r.search + r.hash); } catch (er) {} });
-  window.addEventListener('popstate', function () { try { if (location.pathname.indexOf('/px/') !== 0) { BASE = new URL(location.pathname + location.search + location.hash, BASE).href; setBase(); } } catch (e) {} });
+  // /px/ の形のまま来たページ (フォームの送信の結果など) は、できれば本物のパスにする (iPad の Safari ではできない)
+  try { var r0 = new URL(REAL); if (location.pathname.indexOf('/px/') === 0 && r0.host === new URL(BASE).host) history.replaceState(history.state, '', tagged(r0.pathname, r0.search, r0.hash)); } catch (e) {}
+  window.addEventListener('popstate', function () { try { if (location.pathname.indexOf('/px/') !== 0) { BASE = new URL(location.pathname + strip(location.search) + location.hash, BASE).href; setBase(); } } catch (e) {} });
   // getAttribute は書きかえる前の URL を返す (ページのスクリプトが元の URL と見比べることがあるため。例: X の読みこみ)
   var ga = Element.prototype.getAttribute;
   Element.prototype.getAttribute = function (n) {
@@ -79,7 +80,18 @@
   };
   // 履歴 (pushState の URL も /px/ に)
   ['pushState', 'replaceState'].forEach(function (k) {
-    var o = history[k]; history[k] = function (st, t, u) { try { if (u != null) { var abs = new URL(u, BASE), same = abs.host === new URL(BASE).host; if (same) { BASE = abs.href; setBase(); } return o.call(history, st, t, same ? abs.pathname + abs.search + abs.hash : px(abs.href)); } return o.call(history, st, t); } catch (e) { try { return o.call(history, st, t); } catch (e2) {} } finally { tell(); } };
+    var o = history[k]; history[k] = function (st, t, u) {
+      try {
+        if (u == null) return o.call(history, st, t);
+        var abs = new URL(u, BASE), same = abs.host === new URL(BASE).host, to = same ? tagged(abs.pathname, abs.search, abs.hash) : px(abs.href);
+        try { o.call(history, st, t, to); } catch (e) {
+          // iPad の Safari は sandbox のページでパスを変えさせない → そのページを読みこみ直す
+          if (new URL(to, location.href).pathname !== location.pathname) { location.assign(to); return; }
+          try { o.call(history, st, t); } catch (e2) {}
+        }
+        if (same) { BASE = abs.href; setBase(); }
+      } catch (e) { try { o.call(history, st, t); } catch (e2) {} } finally { tell(); }
+    };
   });
 
   // document.cookie: サーバーの入れ物にもある分 (HttpOnly 以外) を初めに受けとり、書いたものはサーバーにも送る

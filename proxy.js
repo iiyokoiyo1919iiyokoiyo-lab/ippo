@@ -61,7 +61,7 @@ const BLOCK = String(process.env.PX_BLOCK || '').split(',').map((s) => s.trim().
 const SESS = new Map(); // トークン → { uid, exp, js, jar }
 const USE = new Map(); // uid → { day, bytes, min, n }
 let DB = null;
-const CLIENT = '/games/proxy/px-client.js?v=4';
+const CLIENT = '/games/proxy/px-client.js?v=5';
 
 const MIGRATION = `
 CREATE TABLE IF NOT EXISTS px_log (
@@ -83,6 +83,21 @@ function toPx(tok, raw, base) {
   return `/px/${tok}/${u.protocol.slice(0, -1)}/${u.host}${u.pathname}${u.search}${u.hash}`;
 }
 // /px/... (このサーバーの URL) → 本当の URL
+// 本物のパスで配る形: /<本物のパス>?<本物の検索>&__px=<トークン>~<http|https>~<ホスト>
+// (X などのページの中の道案内は location.pathname を見る。iPad の Safari は sandbox のページの URL のパスを history で変えさせないので、はじめから本物のパスで配る)
+const REAL_TAG_RE = /^([A-Za-z0-9_-]{20,64})~(https?)~([A-Za-z0-9.-]+(?::\d{1,5})?)$/;
+function parseReal(orig) {
+  if (!/[?&]__px=/.test(orig)) return null;
+  let u; try { u = new URL(orig, 'http://x'); } catch { return null; }
+  const tm = String(u.searchParams.get('__px') || '').match(REAL_TAG_RE); if (!tm) return null;
+  u.searchParams.delete('__px');
+  const q = u.searchParams.toString();
+  return [orig, tm[1], tm[2], tm[3], u.pathname + (q ? '?' + q : '')];
+}
+function toReal(tok, target) {
+  const u = new URL(target.href); u.searchParams.append('__px', `${tok}~${u.protocol.slice(0, -1)}~${u.host}`);
+  return u.pathname + u.search;
+}
 function fromPx(s) {
   try { const u = new URL(s, 'http://x'); const m = u.pathname.match(/^\/px\/[^/]+\/(https?)\/([^/]+)(\/.*)?$/); if (!m) return null; return `${m[1]}://${m[2]}${m[3] || '/'}${u.search}`; } catch { return null; }
 }
@@ -151,7 +166,7 @@ function rwHtml(html, tok, base, opt) {
   parts.push(rwMarkup(html.slice(last), tok, st));
   let out = parts.join('');
   const head = `<meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
-    (st.js ? `<base href="${encAttr(toPx(tok, st.base, st.base))}"><script src="${CLIENT}" data-t="${encAttr(tok)}" data-u="${encAttr(base)}" data-b="${encAttr(st.base)}" data-c="${encAttr(JSON.stringify(opt.cookies || ''))}"></script>` : '');
+    (st.js ? `<base href="${encAttr(toPx(tok, st.base, st.base))}"><script src="${CLIENT}" data-t="${encAttr(tok)}" data-u="${encAttr(base)}" data-b="${encAttr(st.base)}" data-c="${encAttr(JSON.stringify(opt.cookies || ''))}"${opt.real ? ' data-r="1"' : ''}></script>` : '');
   if (/<head\b[^>]*>/i.test(out)) out = out.replace(/<head\b[^>]*>/i, (h) => h + head);
   else if (/<html\b[^>]*>/i.test(out)) out = out.replace(/<html\b[^>]*>/i, (h) => h + head);
   else out = head + out;
@@ -230,7 +245,8 @@ function sandboxCsp(js) {
 }
 
 async function handle(req, res) {
-  const m = req.originalUrl.match(PROXY_RE);
+  const realMode = parseReal(req.originalUrl);
+  const m = realMode || req.originalUrl.match(PROXY_RE);
   const tokOnly = req.originalUrl.match(/^\/px\/([A-Za-z0-9_-]{20,64})\/__c$/);
   const tok = (m || tokOnly || [])[1];
   const s = tok && SESS.get(tok);
@@ -265,6 +281,8 @@ async function handle(req, res) {
   const dest = req.headers['sec-fetch-dest'];
   const isDoc = dest === 'document' || dest === 'iframe';
   if (isDoc && req.method === 'GET') { const yt = ytInfo(target.href); if (yt) { if (DB) { try { DB.prepare('INSERT INTO px_log (user_id, host, at) VALUES (?, ?, ?)').run(s.uid, hostname.slice(0, 255), Date.now()); } catch {} } return ytPage(res, s.js, yt); } }
+  // JS を動かすページは本物のパスの形で開き直す (ページの中の道案内のため)
+  if (isDoc && !realMode && s.js && req.method === 'GET') { res.setHeader('Location', toReal(tok, target)); return res.status(302).end(); }
   if (isDoc && DB) { try { DB.prepare('INSERT INTO px_log (user_id, host, at) VALUES (?, ?, ?)').run(s.uid, hostname.slice(0, 255), Date.now()); } catch {} }
 
   const headers = { host: target.host, 'accept-encoding': 'gzip, deflate, br' };
@@ -303,7 +321,7 @@ async function handle(req, res) {
       st.on('end', () => {
         if (res.headersSent) return;
         const text = decodeText(Buffer.concat(ch), ctype);
-        const out = Buffer.from(isHtml ? rwHtml(text, tok, target.href, { js: s.js, cookies: jarGet(s.jar, target.href, false) }) : rwCss(text, tok, target.href), 'utf8');
+        const out = Buffer.from(isHtml ? rwHtml(text, tok, target.href, { js: s.js, cookies: jarGet(s.jar, target.href, false), real: !!realMode }) : rwCss(text, tok, target.href), 'utf8');
         usageOk(s.uid, out.length);
         res.setHeader('Content-Type', (isHtml ? 'text/html' : 'text/css') + '; charset=utf-8');
         res.end(out);
@@ -323,6 +341,8 @@ async function handle(req, res) {
 
 // /px/ は express.json や静的ファイルより前につなぐ (送られた本文をそのまま相手に渡すため)
 function mount(app) {
+  // 本物のパスの形 (?__px=...) で来たものもプロキシで返す (/px/ より先・IppO のほかの道より先)
+  app.use((req, res, next) => { if (!parseReal(req.originalUrl)) return next(); handle(req, res).catch(() => errPage(res, 500, 'うまく開けませんでした。')); });
   app.all(/^\/px\//, (req, res) => { handle(req, res).catch(() => errPage(res, 500, 'うまく開けませんでした。')); });
   // プロキシのページは本物のパス (例: /i/flow/login) を名のるので、もどる・すすむで枠がそのパスを IppO に読みに来ることがある。
   // IppO が枠で開くのは /games/ だけなので、それ以外を枠で読みに来たら、IppO ブラウザの画面に開き直してもらう
@@ -372,4 +392,4 @@ function api(app, ctx) {
 
 module.exports = api;
 module.exports.mount = mount;
-module.exports._test = { rwHtml, rwCss, toPx, fromPx, jarSet, jarGet, ytInfo };
+module.exports._test = { rwHtml, rwCss, toPx, fromPx, jarSet, jarGet, ytInfo, parseReal, toReal };
